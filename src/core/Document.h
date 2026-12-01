@@ -2,6 +2,7 @@
 #define OCCAD_DOCUMENT_H
 
 #include "core/Body.h"
+#include "core/OcafLinks.h"
 #include "core/RebuildResult.h"
 #include "core/Sketch.h"
 #include "core/Types.h"
@@ -39,9 +40,15 @@ public:
   const std::vector<std::unique_ptr<Body>>& bodies() const { return myBodies; }
 
   Sketch& addSketch(std::string theName, const gp_Ax3& thePlane);
+  //! Привязать эскиз к грани и сохранить ссылку в OCAF-хранилище.
+  void bindSketchToFace(Id theSketchId, Id theBodyId, const TopoName& theName,
+                        const std::string& theFallback = {});
   Sketch* sketch(Id theId);
   const Sketch* sketch(Id theId) const;
   const std::vector<std::unique_ptr<Sketch>>& sketches() const { return mySketches; }
+
+  //! Ссылки между телами/эскизами в OCAF-формате.
+  const OcafLinks& ocafLinks() const { return myOcafLinks; }
 
   std::size_t featureCount() const;
 
@@ -67,6 +74,7 @@ private:
   Id myNextId = 1;
   std::vector<std::unique_ptr<Body>> myBodies;
   std::vector<std::unique_ptr<Sketch>> mySketches;
+  OcafLinks myOcafLinks;
 };
 
 } // namespace occad

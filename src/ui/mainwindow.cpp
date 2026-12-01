@@ -509,7 +509,7 @@ void MainWindow::startSketch()
       QStringLiteral("Эскиз %1").arg(aNumber).toStdString(), aSketchPlane);
   if (isFacePlane && aFaceBodyId != occad::InvalidId)
   {
-    aSketch.bindToFace(aFaceBodyId, aFaceName, aFaceFallback);
+    myDocument->bindSketchToFace(aSketch.id(), aFaceBodyId, aFaceName, aFaceFallback);
   }
 
   myView->enterSketchMode(&aSketch);

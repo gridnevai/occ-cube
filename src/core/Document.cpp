@@ -69,6 +69,18 @@ Sketch& Document::addSketch(std::string theName, const gp_Ax3& thePlane)
   return *mySketches.back();
 }
 
+void Document::bindSketchToFace(Id theSketchId, Id theBodyId, const TopoName& theName,
+                                const std::string& theFallback)
+{
+  Sketch* aSketch = sketch(theSketchId);
+  if (!aSketch)
+  {
+    return;
+  }
+  aSketch->bindToFace(theBodyId, theName, theFallback);
+  myOcafLinks.setReference("sketch:" + std::to_string(theSketchId), theBodyId, theName);
+}
+
 Sketch* Document::sketch(Id theId)
 {
   for (const auto& aSketch : mySketches)
@@ -135,10 +147,30 @@ bool Document::updateBoundSketchPlanes()
       continue;
     }
 
-    TopoDS_Shape aFace = aBody->ocafHistory().resolve(aSketch->faceName());
+    const std::string aLinkKey = "sketch:" + std::to_string(aSketch->id());
+    Id aFaceBodyId = aSketch->faceBodyId();
+    TopoName aFaceName = aSketch->faceName();
+    Id aLinkBodyId = InvalidId;
+    TopoName aLinkName;
+    if (myOcafLinks.reference(aLinkKey, aLinkBodyId, aLinkName))
+    {
+      aFaceBodyId = aLinkBodyId;
+      aFaceName = aLinkName;
+    }
+    else
+    {
+      myOcafLinks.setReference(aLinkKey, aSketch->faceBodyId(), aSketch->faceName());
+    }
+    aBody = body(aFaceBodyId);
+    if (!aBody || !aBody->isValid() || aBody->shape().IsNull())
+    {
+      continue;
+    }
+
+    TopoDS_Shape aFace = aBody->ocafHistory().resolve(aFaceName);
     if (aFace.IsNull())
     {
-      if (const auto* aShapes = aBody->topoNames().find(aSketch->faceName()))
+      if (const auto* aShapes = aBody->topoNames().find(aFaceName))
       {
         if (!aShapes->empty())
         {
@@ -165,6 +197,7 @@ bool Document::updateBoundSketchPlanes()
     if (!aCurrentName.empty() && aCurrentName != aSketch->faceName())
     {
       aSketch->setFaceName(aCurrentName);
+      myOcafLinks.setReference(aLinkKey, aFaceBodyId, aCurrentName);
     }
   }
   return isChanged;
@@ -226,6 +259,17 @@ QJsonObject Document::toJson() const
     aSketches.append(aSketch->toJson());
   }
   aJson["sketches"] = aSketches;
+
+  QString anOcafError;
+  const QString anOcafLinks = myOcafLinks.toBase64(&anOcafError);
+  if (!anOcafLinks.isEmpty())
+  {
+    aJson["ocafLinks"] = anOcafLinks;
+  }
+  else if (!anOcafError.isEmpty())
+  {
+    qCWarning(occadLog) << anOcafError;
+  }
   return aJson;
 }
 
@@ -298,6 +342,15 @@ std::unique_ptr<Document> Document::fromJson(const QJsonObject& theJson, QString
         aBody->restoreTopoNames(aBodyJson.value("topoNames").toArray(), aCached);
       }
     }
+    const QString anOcafText = aBodyJson.value("ocaf").toString();
+    if (!anOcafText.isEmpty())
+    {
+      QString anOcafError;
+      if (!aBody->restoreOcaf(anOcafText, &anOcafError))
+      {
+        qCWarning(occadLog) << "OCAF-документ тела не загрузился:" << anOcafError;
+      }
+    }
     aMaxId = std::max(aMaxId, aBodyId);
 
     const QJsonArray aFeatures = aBodyJson.value("features").toArray();
@@ -323,6 +376,16 @@ std::unique_ptr<Document> Document::fromJson(const QJsonObject& theJson, QString
     }
     aMaxId = std::max(aMaxId, aSketch->id());
     aDocument->mySketches.push_back(std::move(aSketch));
+  }
+
+  const QString anOcafLinks = theJson.value("ocafLinks").toString();
+  if (!anOcafLinks.isEmpty())
+  {
+    QString anOcafError;
+    if (!aDocument->myOcafLinks.fromBase64(anOcafLinks, &anOcafError))
+    {
+      qCWarning(occadLog) << "OCAF-ссылки не загрузились:" << anOcafError;
+    }
   }
 
   if (aDocument->myNextId <= aMaxId)

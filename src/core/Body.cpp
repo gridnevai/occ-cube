@@ -194,6 +194,16 @@ void Body::clearColor()
   myHasColor = false;
 }
 
+QString Body::ocafBase64(QString* theError) const
+{
+  return myOcafHistory.toBase64(theError);
+}
+
+bool Body::restoreOcaf(const QString& theText, QString* theError)
+{
+  return myOcafHistory.fromBase64(theText, myId, theError);
+}
+
 TopoDS_Shape Body::resolveTopoName(const TopoName& theName) const
 {
   TopoDS_Shape aShape = myOcafHistory.resolve(theName);
@@ -213,6 +223,17 @@ QJsonObject Body::toJson() const
 
   const TopoDS_Shape& aNamedShape = myShape.IsNull() ? myCachedShape : myShape;
   aJson["topoNames"] = topoNamesToJson(myTopoNames, aNamedShape);
+
+  QString anOcafError;
+  const QString anOcaf = myOcafHistory.toBase64(&anOcafError);
+  if (!anOcaf.isEmpty())
+  {
+    aJson["ocaf"] = anOcaf;
+  }
+  else if (!anOcafError.isEmpty())
+  {
+    qCWarning(occadLog) << anOcafError;
+  }
 
   if (myHasColor)
   {

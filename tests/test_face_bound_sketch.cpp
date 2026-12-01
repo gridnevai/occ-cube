@@ -106,7 +106,15 @@ int main()
   }
 
   Sketch& aSketch = aDocument.addSketch("Эскиз на верхней грани", *aPlane);
-  aSketch.bindToFace(aBody.id(), aFaceName, aFallback.toStdString());
+  aDocument.bindSketchToFace(aSketch.id(), aBody.id(), aFaceName,
+                             aFallback.toStdString());
+  Id aLinkedBody = InvalidId;
+  TopoName aLinkedName;
+  check(aDocument.ocafLinks().reference("sketch:" + std::to_string(aSketch.id()),
+                                        aLinkedBody, aLinkedName),
+        "ссылка на грань не попала в OCAF");
+  check(aLinkedBody == aBody.id() && aLinkedName == aFaceName,
+        "OCAF-ссылка содержит неверные данные");
   const Id aPoint = aSketch.addPoint(0.0, 0.0);
   check(aPoint != InvalidId, "точка эскиза не добавилась");
   check(isNear(aSketch.to3d(gp_Pnt2d(0.0, 0.0)).Z(), 40.0),
@@ -200,6 +208,14 @@ int main()
           "идентификатор тела в привязке потерялся");
     check(aLoadedSketch.faceName() == aFaceName,
           "имя грани в привязке потерялось");
+    Id aLoadedLinkedBody = InvalidId;
+    TopoName aLoadedLinkedName;
+    check(aLoaded->ocafLinks().reference(
+              "sketch:" + std::to_string(aLoadedSketch.id()), aLoadedLinkedBody,
+              aLoadedLinkedName),
+          "OCAF-ссылка на грань потерялась в JSON");
+    check(aLoadedLinkedBody == aBody.id() && aLoadedLinkedName == aFaceName,
+          "OCAF-ссылка после загрузки содержит неверные данные");
     check(isNear(aLoadedSketch.plane().Location().Z(), 80.0),
           "плоскость привязанного эскиза потерялась в JSON");
   }

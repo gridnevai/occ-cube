@@ -8,6 +8,8 @@
 #include "core/features/FilletFeature.h"
 
 #include <TopoDS.hxx>
+#include <QTemporaryDir>
+#include <QFile>
 #include <TopoDS_Edge.hxx>
 
 #include <iostream>
@@ -89,6 +91,36 @@ int main()
   const TopoDS_Shape aChanged = aBody.resolveTopoName(aSurvivor);
   check(!aChanged.IsNull(), "resolveTopoName потерял имя после изменения размеров");
   check(aChanged.ShapeType() == TopAbs_EDGE, "resolveTopoName вернул не ребро");
+
+  QString anOcafError;
+  const QString anOcafText = aBody.ocafBase64(&anOcafError);
+  check(!anOcafText.isEmpty(), "OCAF-документ не сериализовался: "
+                                   + anOcafError.toStdString());
+  OcafHistory aRestored;
+  check(aRestored.fromBase64(anOcafText, aBody.id(), &anOcafError),
+        "OCAF-документ не загрузился: " + anOcafError.toStdString());
+  check(!aRestored.resolve(aSurvivor).IsNull(),
+        "загруженный OCAF не разрешил имя ребра");
+
+  QTemporaryDir aDir;
+  check(aDir.isValid(), "нет временного каталога");
+  const QString aPath = aDir.filePath(QStringLiteral("ocaf.occcad"));
+  check(aDocument.save(aPath, &anOcafError), "документ с OCAF не сохранился: "
+                                                + anOcafError.toStdString());
+  std::unique_ptr<Document> aLoaded = Document::load(aPath, &anOcafError);
+  check(aLoaded != nullptr, "документ с OCAF не загрузился: "
+                                + anOcafError.toStdString());
+  if (aLoaded && !aLoaded->bodies().empty())
+  {
+    const Body& aLoadedBody = *aLoaded->bodies().front();
+    check(!aLoadedBody.ocafHistory().resolve(aSurvivor).IsNull(),
+          "OCAF-имя не восстановилось сразу после загрузки");
+    RebuildContext aLoadedContext;
+    check(aLoaded->rebuild(aLoadedContext).success,
+          "загруженный OCAF-документ не перестроился");
+    check(!aLoadedBody.ocafHistory().resolve(aSurvivor).IsNull(),
+          "OCAF-имя потерялось после перестроения загруженного документа");
+  }
 
   if (myFailures != 0)
   {

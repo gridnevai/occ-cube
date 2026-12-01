@@ -92,6 +92,8 @@ add_library(occcad_core STATIC
     src/core/TopoHistory.cpp
     src/core/OcafHistory.h
     src/core/OcafHistory.cpp
+    src/core/OcafLinks.h
+    src/core/OcafLinks.cpp
     src/core/Measure.h
     src/core/Measure.cpp
     src/core/features/BoxFeature.h

@@ -25,6 +25,12 @@ public:
   void clear();
   void beginBody(Id theBodyId);
 
+  //! Сохранить OCAF-документ в base64 (BinOcaf).
+  QString toBase64(QString* theError = nullptr) const;
+  //! Загрузить OCAF-документ из base64 и восстановить индексы меток.
+  bool fromBase64(const QString& theText, Id theBodyId,
+                  QString* theError = nullptr);
+
   //! Записать базовую форму (первую фичу тела).
   void recordBase(Id theFeatureId, const TopoDS_Shape& theShape,
                   const TopoNameMap& theNames);
@@ -49,6 +55,7 @@ private:
 
   Handle(TDocStd_Document) myDocument;
   TDF_Label myBodyLabel;
+  Id myBodyId = InvalidId;
   std::map<Id, TDF_Label> myFeatureLabels;
   std::map<TopoName, TDF_Label> myNameLabels;
 };

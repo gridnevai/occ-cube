@@ -48,6 +48,10 @@ public:
   const TopoNameMap& topoNames() const { return myTopoNames; }
   //! OCAF/TNaming-история последнего перестроения.
   const OcafHistory& ocafHistory() const { return myOcafHistory; }
+  //! Сериализовать OCAF-документ в base64.
+  QString ocafBase64(QString* theError = nullptr) const;
+  //! Загрузить OCAF-документ из base64.
+  bool restoreOcaf(const QString& theText, QString* theError = nullptr);
   //! Разрешить имя через OCAF, затем через карту имён.
   TopoDS_Shape resolveTopoName(const TopoName& theName) const;
   //! Восстановить карту имён из JSON и геометрии (BREP-кэша).
