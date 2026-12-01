@@ -29,7 +29,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -98,7 +98,7 @@ int main()
   RebuildContext aContext;
   RebuildResult aResult = aDocument.rebuild(aContext);
   check(aResult.success, "линейный массив не построился: " + aResult.error);
-  check(near(volume(aLinearBody.shape()), 3000.0, 1.0),
+  check(isNear(volume(aLinearBody.shape()), 3000.0, 1.0),
         "объём линейного массива не 3000");
   check(solidCount(aLinearBody.shape()) == 3,
         "линейный массив должен содержать 3 солида");
@@ -114,7 +114,7 @@ int main()
   anOverlap->parameters().set("dz", 0.0);
   aResult = aDocument.rebuild(aContext);
   check(aResult.success, "перекрывающийся массив не построился: " + aResult.error);
-  check(near(volume(aOverlapBody.shape()), 2000.0, 1.0),
+  check(isNear(volume(aOverlapBody.shape()), 2000.0, 1.0),
         "объём перекрывающегося массива не 2000");
   check(solidCount(aOverlapBody.shape()) == 1,
         "перекрывающийся массив должен дать один солид");
@@ -131,7 +131,7 @@ int main()
 
   aResult = aDocument.rebuild(aContext);
   check(aResult.success, "круговой массив не построился: " + aResult.error);
-  check(near(volume(aCircularBody.shape()), 4000.0, 1.0),
+  check(isNear(volume(aCircularBody.shape()), 4000.0, 1.0),
         "объём кругового массива не 4000");
   check(solidCount(aCircularBody.shape()) == 4,
         "круговой массив должен содержать 4 солида");
@@ -166,13 +166,13 @@ int main()
           "после загрузки массивы не построились: " + aLoadedResult.error);
     if (aLoadedResult.success)
     {
-      check(near(volume(aLoaded->bodies().front()->shape()),
+      check(isNear(volume(aLoaded->bodies().front()->shape()),
                  aLinearVolumeBeforeSave, 1.0),
             "объём линейного массива после загрузки неверен");
       const Body* aLoadedCircular =
           aLoaded->body(aLoaded->bodies().back()->id());
       check(aLoadedCircular == nullptr
-                || near(volume(aLoadedCircular->shape()), 4000.0, 1.0),
+                || isNear(volume(aLoadedCircular->shape()), 4000.0, 1.0),
             "объём кругового массива после загрузки неверен");
     }
   }

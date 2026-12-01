@@ -28,7 +28,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -89,13 +89,13 @@ int main()
       BRepPrimAPI_MakeBox(gp_Pnt(-20.0, -20.0, -20.0), 40.0, 40.0, 40.0).Shape();
   QString anError;
 
-  check(near(millimetersPerUnit(LengthUnit::Millimeter), 1.0, 1.0e-12),
+  check(isNear(millimetersPerUnit(LengthUnit::Millimeter), 1.0, 1.0e-12),
         "мм в миллиметре не 1");
-  check(near(millimetersPerUnit(LengthUnit::Centimeter), 10.0, 1.0e-12),
+  check(isNear(millimetersPerUnit(LengthUnit::Centimeter), 10.0, 1.0e-12),
         "см в миллиметрах не 10");
-  check(near(millimetersPerUnit(LengthUnit::Meter), 1000.0, 1.0e-12),
+  check(isNear(millimetersPerUnit(LengthUnit::Meter), 1000.0, 1.0e-12),
         "м в миллиметрах не 1000");
-  check(near(millimetersPerUnit(LengthUnit::Inch), 25.4, 1.0e-12),
+  check(isNear(millimetersPerUnit(LengthUnit::Inch), 25.4, 1.0e-12),
         "дюйм в миллиметрах не 25.4");
 
   // 1. STEP: единицы файла и автоопределение при чтении.
@@ -116,7 +116,7 @@ int main()
                                  + " не прочитался автоматически");
     if (!aAuto.empty())
     {
-      check(near(volume(aAuto.front()), 64000.0, 1.0),
+      check(isNear(volume(aAuto.front()), 64000.0, 1.0),
             std::string("STEP ") + lengthUnitId(aUnit)
                 + ": авто-единицы не привели к 64000 мм³");
     }
@@ -125,7 +125,7 @@ int main()
     anImport.overrideUnit = true;
     anImport.unit = aUnit;
     const auto aScaled = readStep(aPath, anImport, &anError);
-    check(!aScaled.empty() && near(volume(aScaled.front()), 64000.0, 1.0),
+    check(!aScaled.empty() && isNear(volume(aScaled.front()), 64000.0, 1.0),
           std::string("STEP ") + lengthUnitId(aUnit)
               + ": явные единицы не привели к 64000 мм³");
   }
@@ -140,7 +140,7 @@ int main()
     anImport.overrideUnit = true;
     anImport.unit = LengthUnit::Millimeter;
     const auto aWrong = readStep(aPath, anImport, &anError);
-    check(!aWrong.empty() && near(volume(aWrong.front()), 64.0, 1.0e-3),
+    check(!aWrong.empty() && isNear(volume(aWrong.front()), 64.0, 1.0e-3),
           "явное указание мм для файла в см не изменило масштаб");
   }
 
@@ -156,7 +156,7 @@ int main()
               + " не экспортировался: " + anError.toStdString());
 
     const auto aAuto = readIges(aPath, &anError);
-    check(!aAuto.empty() && near(volume(aAuto.front()), 64000.0, 1.0),
+    check(!aAuto.empty() && isNear(volume(aAuto.front()), 64000.0, 1.0),
           std::string("IGES ") + lengthUnitId(aUnit)
               + ": авто-единицы не привели к 64000 мм³");
 
@@ -164,7 +164,7 @@ int main()
     anImport.overrideUnit = true;
     anImport.unit = aUnit;
     const auto aScaled = readIges(aPath, anImport, &anError);
-    check(!aScaled.empty() && near(volume(aScaled.front()), 64000.0, 1.0),
+    check(!aScaled.empty() && isNear(volume(aScaled.front()), 64000.0, 1.0),
           std::string("IGES ") + lengthUnitId(aUnit)
               + ": явные единицы не привели к 64000 мм³");
   }
@@ -222,7 +222,7 @@ int main()
     check(!aShape.IsNull(), "STL в дюймах не прочитался: " + anError.toStdString());
     if (!aShape.IsNull())
     {
-      check(near(boxSize(aShape), 40.0, 1.0e-3),
+      check(isNear(boxSize(aShape), 40.0, 1.0e-3),
             "размер STL после пересчёта из дюймов не 40 мм");
     }
   }
@@ -245,7 +245,7 @@ int main()
     check(aShapes.size() == 1, "объединение корней не дало одно тело");
     if (!aShapes.empty())
     {
-      check(near(volume(aShapes.front()), 128000.0, 1.0),
+      check(isNear(volume(aShapes.front()), 128000.0, 1.0),
             "объём объединённых корней не 128000");
     }
   }

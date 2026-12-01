@@ -32,7 +32,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -69,7 +69,7 @@ int main()
 
   const TopoDS_Shape aBox =
       BRepPrimAPI_MakeBox(gp_Pnt(-20.0, -20.0, -20.0), 40.0, 40.0, 40.0).Shape();
-  check(near(volume(aBox), 64000.0, 1.0e-6), "исходный объём не 64000");
+  check(isNear(volume(aBox), 64000.0, 1.0e-6), "исходный объём не 64000");
 
   QString anError;
   const QString aStepPath = aDirectory.filePath(QStringLiteral("box.step"));
@@ -84,7 +84,7 @@ int main()
   check(!aStepShapes.empty(), "STEP не импортировался: " + anError.toStdString());
   if (!aStepShapes.empty())
   {
-    check(near(volume(aStepShapes.front()), 64000.0, 1.0), "объём STEP не 64000");
+    check(isNear(volume(aStepShapes.front()), 64000.0, 1.0), "объём STEP не 64000");
   }
 
   // 2. Экспорт и импорт IGES.
@@ -93,14 +93,14 @@ int main()
   check(!anIgesShapes.empty(), "IGES не импортировался: " + anError.toStdString());
   if (!anIgesShapes.empty())
   {
-    check(near(volume(anIgesShapes.front()), 64000.0, 1.0), "объём IGES не 64000");
+    check(isNear(volume(anIgesShapes.front()), 64000.0, 1.0), "объём IGES не 64000");
   }
 
   // 3. BREP.
   check(writeBrep(aBox, aBrepPath, &anError), "BREP не экспортировался: " + anError.toStdString());
   const TopoDS_Shape aBrepShape = readBrep(aBrepPath, &anError);
   check(!aBrepShape.IsNull(), "BREP не импортировался: " + anError.toStdString());
-  check(near(volume(aBrepShape), 64000.0, 1.0e-6), "объём BREP не 64000");
+  check(isNear(volume(aBrepShape), 64000.0, 1.0e-6), "объём BREP не 64000");
 
   // 3b. Экспорт нескольких тел одним STEP-файлом.
   {
@@ -121,7 +121,7 @@ int main()
     {
       aTotal += volume(aShape);
     }
-    check(near(aTotal, 128000.0, 10.0), "суммарный объём двух тел в STEP неверный");
+    check(isNear(aTotal, 128000.0, 10.0), "суммарный объём двух тел в STEP неверный");
   }
 
   // 4. STL — сеточный формат, проверяем непустую геометрию.
@@ -167,7 +167,7 @@ int main()
       RebuildContext aContext;
       const RebuildResult aResult = aDocument.rebuild(aContext);
       check(aResult.success, "импортированное тело не построилось: " + aResult.error);
-      check(near(volume(aBody.shape()), 64000.0, 1.0),
+      check(isNear(volume(aBody.shape()), 64000.0, 1.0),
             "объём импортированного тела не 64000");
 
       // Сохранение/загрузка импортированного тела.
@@ -185,7 +185,7 @@ int main()
                   + aLoadedResult.error);
         if (!aLoaded->bodies().empty())
         {
-          check(near(volume(aLoaded->bodies().front()->shape()), 64000.0, 1.0),
+          check(isNear(volume(aLoaded->bodies().front()->shape()), 64000.0, 1.0),
                 "объём импортированного тела после загрузки не 64000");
         }
       }

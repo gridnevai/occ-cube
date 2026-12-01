@@ -28,7 +28,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -111,16 +111,16 @@ int main()
   RebuildResult aResult = aDocument.rebuild(aContext);
   check(aResult.success, "выдавливание не построилось: " + aResult.error);
   check(aBody.isValid(), "тело с выдавливанием невалидно");
-  check(near(volume(aBody.shape()), 12000.0, 1.0e-6), "объём выдавливания не 12000 мм³");
+  check(isNear(volume(aBody.shape()), 12000.0, 1.0e-6), "объём выдавливания не 12000 мм³");
 
   // 3. После изменения эскиза перестроение обновляет тело, ключ контура стабилен.
   for (const auto& aPoint : aDocSketch.points())
   {
-    if (near(aPoint.x, -20.0, 1.0e-9))
+    if (isNear(aPoint.x, -20.0, 1.0e-9))
     {
       aDocSketch.movePoint(aPoint.id, -30.0, aPoint.y);
     }
-    else if (near(aPoint.x, 20.0, 1.0e-9))
+    else if (isNear(aPoint.x, 20.0, 1.0e-9))
     {
       aDocSketch.movePoint(aPoint.id, 30.0, aPoint.y);
     }
@@ -135,7 +135,7 @@ int main()
   }
   aResult = aDocument.rebuild(aContext);
   check(aResult.success, "перестроение после изменения не удалось: " + aResult.error);
-  check(near(volume(aBody.shape()), 18000.0, 1.0e-6),
+  check(isNear(volume(aBody.shape()), 18000.0, 1.0e-6),
         "объём после изменения не 18000 мм³");
 
   // 4. Документ с эскизом и выдавливанием переживает JSON-круговорот.
@@ -152,7 +152,7 @@ int main()
     check(aLoaded->bodies().size() == 1, "в загруженном документе не одно тело");
     if (!aLoaded->bodies().empty())
     {
-      check(near(volume(aLoaded->bodies().front()->shape()), 18000.0, 1.0e-6),
+      check(isNear(volume(aLoaded->bodies().front()->shape()), 18000.0, 1.0e-6),
             "объём после JSON не 18000 мм³");
     }
   }
@@ -178,7 +178,7 @@ int main()
   const RebuildResult aCircleResult = aCircleDocument.rebuild(aCircleContext);
   check(aCircleResult.success, "выдавливание круга не удалось: " + aCircleResult.error);
   const double aCylinderVolume = 3.14159265358979323846 * 5.0 * 5.0 * 10.0;
-  check(near(volume(aCircleBody.shape()), aCylinderVolume, aCylinderVolume * 1.0e-3),
+  check(isNear(volume(aCircleBody.shape()), aCylinderVolume, aCylinderVolume * 1.0e-3),
         "объём цилиндра неверный");
 
   // 6. Разомкнутая линия не считается контуром.
@@ -218,7 +218,7 @@ int main()
   const RebuildResult aHoleResult = aHoleDocument.rebuild(aHoleContext);
   check(aHoleResult.success, "выдавливание с отверстием не удалось: " + aHoleResult.error);
   const double aHoleExpected = (40.0 * 20.0 - 3.14159265358979323846 * 4.0 * 4.0) * 10.0;
-  check(near(volume(aHoleBody.shape()), aHoleExpected, 1.0e-3),
+  check(isNear(volume(aHoleBody.shape()), aHoleExpected, 1.0e-3),
         "объём тела с отверстием неверный");
 
   // 8. Выдавливание «в обе стороны» симметрично относительно плоскости.
@@ -237,7 +237,7 @@ int main()
   RebuildContext aMidContext;
   const RebuildResult aMidResult = aMidDocument.rebuild(aMidContext);
   check(aMidResult.success, "симметричное выдавливание не удалось: " + aMidResult.error);
-  check(near(volume(aMidBody.shape()), 16000.0, 1.0e-6),
+  check(isNear(volume(aMidBody.shape()), 16000.0, 1.0e-6),
         "объём симметричного выдавливания не 16000");
   Bnd_Box aMidBox;
   BRepBndLib::Add(aMidBody.shape(), aMidBox);
@@ -245,7 +245,7 @@ int main()
   {
     double aXmin = 0, aYmin = 0, aZmin = 0, aXmax = 0, aYmax = 0, aZmax = 0;
     aMidBox.Get(aXmin, aYmin, aZmin, aXmax, aYmax, aZmax);
-    check(near(aZmin, -10.0, 1.0e-6) && near(aZmax, 10.0, 1.0e-6),
+    check(isNear(aZmin, -10.0, 1.0e-6) && isNear(aZmax, 10.0, 1.0e-6),
           "симметричное выдавливание не по -10..10 мм");
   }
 
@@ -266,7 +266,7 @@ int main()
   RebuildContext aCutContext;
   const RebuildResult aCutResult = aCutDocument.rebuild(aCutContext);
   check(aCutResult.success, "вырезание выдавливанием не удалось: " + aCutResult.error);
-  check(near(volume(aCubeBody.shape()), 512000.0 - 20.0 * 20.0 * 80.0, 1.0e-3),
+  check(isNear(volume(aCubeBody.shape()), 512000.0 - 20.0 * 20.0 * 80.0, 1.0e-3),
         "объём куба с вырезанным отверстием неверный");
 
   if (myFailures != 0)

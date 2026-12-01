@@ -31,7 +31,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -87,7 +87,7 @@ int main()
   RebuildContext aContext;
   RebuildResult aResult = aDocument.rebuild(aContext);
   check(aResult.success, "исходный документ не построился: " + aResult.error);
-  check(near(volume(anExtrudeBody.shape()), 12000.0, 1.0e-6),
+  check(isNear(volume(anExtrudeBody.shape()), 12000.0, 1.0e-6),
         "объём выдавленного тела не 12000");
 
   // Сохранение и проверка JSON с BREP.
@@ -125,7 +125,7 @@ int main()
     if (aLoadedExtrude)
     {
       check(aLoadedExtrude->hasCachedShape(), "BREP-кэш тела не загрузился");
-      check(near(volume(aLoadedExtrude->cachedShape()), 12000.0, 1.0e-6),
+      check(isNear(volume(aLoadedExtrude->cachedShape()), 12000.0, 1.0e-6),
             "объём BREP-кэша не 12000");
     }
 
@@ -135,12 +135,12 @@ int main()
           "загруженный документ не перестроился: " + aLoadedResult.error);
     if (!aLoaded->bodies().empty())
     {
-      check(near(volume(aLoaded->bodies().front()->shape()), 512000.0, 1.0e-3),
+      check(isNear(volume(aLoaded->bodies().front()->shape()), 512000.0, 1.0e-3),
             "объём куба после загрузки неверный");
     }
     if (aLoadedExtrude)
     {
-      check(near(volume(aLoadedExtrude->shape()), 12000.0, 1.0e-6),
+      check(isNear(volume(aLoadedExtrude->shape()), 12000.0, 1.0e-6),
             "объём выдавленного тела после загрузки не 12000");
     }
   }

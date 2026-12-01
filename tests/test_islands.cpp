@@ -29,7 +29,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -115,7 +115,7 @@ int main()
   check(aResult.success, "выдавливание с островами не удалось: " + aResult.error);
 
   const double anExpectedArea = 10000.0 - 625.0 * aPi + 225.0 * aPi - 25.0 * aPi;
-  check(near(volume(aBody.shape()), anExpectedArea * 10.0, 1.0),
+  check(isNear(volume(aBody.shape()), anExpectedArea * 10.0, 1.0),
         "объём тела с островами неверный");
   TopTools_IndexedMapOfShape aSolids;
   TopExp::MapShapes(aBody.shape(), TopAbs_SOLID, aSolids);
@@ -161,7 +161,7 @@ int main()
             "вырезание профиля с островом не удалось: " + aCutResult.error);
       const double aRemaining = 120.0 * 120.0 * 20.0
                                 - (10000.0 - 625.0 * aPi) * 20.0;
-      check(near(volume(aBase.shape()), aRemaining, 1.0),
+      check(isNear(volume(aBase.shape()), aRemaining, 1.0),
             "остров при вырезании не сохранился как материал");
     }
   }
@@ -179,7 +179,7 @@ int main()
           "после загрузки острова не построились: " + aLoadedResult.error);
     if (aLoadedResult.success)
     {
-      check(near(volume(aLoaded->bodies().front()->shape()),
+      check(isNear(volume(aLoaded->bodies().front()->shape()),
                  anExpectedArea * 10.0, 1.0),
             "объём после загрузки не совпадает");
     }

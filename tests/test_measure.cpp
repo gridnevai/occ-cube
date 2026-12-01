@@ -22,7 +22,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -37,7 +37,7 @@ int main()
       BRepPrimAPI_MakeBox(gp_Pnt(-20.0, -20.0, -20.0), 40.0, 40.0, 40.0).Shape();
 
   const ShapeMeasure aBoxMeasure = measureShape(aBox);
-  check(aBoxMeasure.volume && near(*aBoxMeasure.volume, 64000.0, 1.0e-6),
+  check(aBoxMeasure.volume && isNear(*aBoxMeasure.volume, 64000.0, 1.0e-6),
         "объём куба не 64000");
   check(aBoxMeasure.point.has_value(), "нет центра куба");
 
@@ -53,8 +53,8 @@ int main()
       const auto anAngle = measureAngle(aFaces(i), aFaces(j));
       if (anAngle)
       {
-        hasParallel = hasParallel || near(*anAngle, 0.0, 1.0e-5);
-        hasPerpendicular = hasPerpendicular || near(*anAngle, aPi / 2.0, 1.0e-5);
+        hasParallel = hasParallel || isNear(*anAngle, 0.0, 1.0e-5);
+        hasPerpendicular = hasPerpendicular || isNear(*anAngle, aPi / 2.0, 1.0e-5);
       }
     }
   }
@@ -67,7 +67,7 @@ int main()
   if (anEdges.Extent() > 0)
   {
     const ShapeMeasure anEdgeMeasure = measureShape(anEdges(1));
-    check(anEdgeMeasure.length && near(*anEdgeMeasure.length, 40.0, 1.0e-6),
+    check(anEdgeMeasure.length && isNear(*anEdgeMeasure.length, 40.0, 1.0e-6),
           "длина ребра не 40");
     check(anEdgeMeasure.direction.has_value(), "нет направления ребра");
   }
@@ -90,7 +90,7 @@ int main()
   for (Standard_Integer i = 1; i <= aCylinderEdges.Extent(); ++i)
   {
     const ShapeMeasure anEdgeMeasure = measureShape(aCylinderEdges(i));
-    if (anEdgeMeasure.radius && near(*anEdgeMeasure.radius, 5.0, 1.0e-6))
+    if (anEdgeMeasure.radius && isNear(*anEdgeMeasure.radius, 5.0, 1.0e-6))
     {
       hasRadius = true;
     }

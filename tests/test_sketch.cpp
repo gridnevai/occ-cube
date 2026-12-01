@@ -20,7 +20,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance = 1.0e-6)
+bool isNear(double theA, double theB, double theTolerance = 1.0e-6)
 {
   return std::abs(theA - theB) < theTolerance;
 }
@@ -53,7 +53,7 @@ int main()
       continue;
     }
     // Все стороны либо горизонтальны, либо вертикальны.
-    check(near(aP1->x, aP2->x) || near(aP1->y, aP2->y),
+    check(isNear(aP1->x, aP2->x) || isNear(aP1->y, aP2->y),
           "сторона прямоугольника не горизонтальна и не вертикальна");
   }
 
@@ -76,9 +76,9 @@ int main()
   check(aSolvedP1 && aSolvedP2, "точки потерялись после решения");
   if (aSolvedP1 && aSolvedP2)
   {
-    check(near(aSolvedP1->y, aSolvedP2->y, 1.0e-5), "горизонталь нарушена");
+    check(isNear(aSolvedP1->y, aSolvedP2->y, 1.0e-5), "горизонталь нарушена");
     const double aDistance = std::hypot(aSolvedP2->x - aSolvedP1->x, aSolvedP2->y - aSolvedP1->y);
-    check(near(aDistance, 30.0, 1.0e-4), "размер не равен 30 мм");
+    check(isNear(aDistance, 30.0, 1.0e-4), "размер не равен 30 мм");
   }
 
   // 3. Радиус окружности задаётся ограничением.
@@ -88,7 +88,7 @@ int main()
   check(aCircle.addRadius(aCircleId, 12.0) != InvalidId, "радиус не добавлен");
   check(aCircle.solve(&anError) != Sketch::SolveStatus::Failed,
         "солвер не решил радиус: " + anError.toStdString());
-  check(near(aCircle.circle(aCircleId)->radius, 12.0, 1.0e-5), "радиус не равен 12 мм");
+  check(isNear(aCircle.circle(aCircleId)->radius, 12.0, 1.0e-5), "радиус не равен 12 мм");
 
   // 4. JSON-круговорот сохраняет геометрию и ограничения.
   const QJsonObject aJson = aDimensioned.toJson();
@@ -137,10 +137,10 @@ int main()
   Sketch aXZ(4, "XZ", gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, -1.0, 0.0),
                               gp_Dir(1.0, 0.0, 0.0)));
   const gp_Pnt aPoint3d = aXZ.to3d(gp_Pnt2d(2.0, 3.0));
-  check(near(aPoint3d.X(), 2.0) && near(aPoint3d.Y(), 0.0) && near(aPoint3d.Z(), 3.0),
+  check(isNear(aPoint3d.X(), 2.0) && isNear(aPoint3d.Y(), 0.0) && isNear(aPoint3d.Z(), 3.0),
         "неверное преобразование 2D -> 3D на плоскости XZ");
   const gp_Pnt2d aPoint2d = aXZ.to2d(aPoint3d);
-  check(near(aPoint2d.X(), 2.0) && near(aPoint2d.Y(), 3.0),
+  check(isNear(aPoint2d.X(), 2.0) && isNear(aPoint2d.Y(), 3.0),
         "неверное преобразование 3D -> 2D на плоскости XZ");
 
   if (myFailures != 0)

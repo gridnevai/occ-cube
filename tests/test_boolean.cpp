@@ -29,7 +29,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -87,22 +87,22 @@ int main()
   RebuildContext aContext;
   RebuildResult aRebuild = aDocument.rebuild(aContext);
   check(aRebuild.success, "объединение не построилось: " + aRebuild.error);
-  check(near(volume(aResult.shape()), 96000.0, 1.0e-3), "объём объединения не 96000");
-  check(near(volume(aBodyA.shape()), 64000.0, 1.0e-3),
+  check(isNear(volume(aResult.shape()), 96000.0, 1.0e-3), "объём объединения не 96000");
+  check(isNear(volume(aBodyA.shape()), 64000.0, 1.0e-3),
         "исходное тело A изменилось после объединения");
-  check(near(volume(aBodyB.shape()), 64000.0, 1.0e-3),
+  check(isNear(volume(aBodyB.shape()), 64000.0, 1.0e-3),
         "исходное тело B изменилось после объединения");
 
   Feature* aBooleanFeature = aResult.features().front().get();
   aBooleanFeature->parameters().set("operation", std::string("cut"));
   aRebuild = aDocument.rebuild(aContext);
   check(aRebuild.success, "вычитание не построилось: " + aRebuild.error);
-  check(near(volume(aResult.shape()), 32000.0, 1.0e-3), "объём вычитания не 32000");
+  check(isNear(volume(aResult.shape()), 32000.0, 1.0e-3), "объём вычитания не 32000");
 
   aBooleanFeature->parameters().set("operation", std::string("common"));
   aRebuild = aDocument.rebuild(aContext);
   check(aRebuild.success, "пересечение не построилось: " + aRebuild.error);
-  check(near(volume(aResult.shape()), 32000.0, 1.0e-3), "объём пересечения не 32000");
+  check(isNear(volume(aResult.shape()), 32000.0, 1.0e-3), "объём пересечения не 32000");
 
   // 2. JSON-круговорот документа с булевой операцией и видимостью тел.
   aBooleanFeature->parameters().set("operation", std::string("fuse"));
@@ -130,7 +130,7 @@ int main()
     check(aLoadedResult != nullptr, "результирующее тело потерялось в JSON");
     if (aLoadedResult)
     {
-      check(near(volume(aLoadedResult->shape()), 96000.0, 1.0e-3),
+      check(isNear(volume(aLoadedResult->shape()), 96000.0, 1.0e-3),
             "объём объединения после JSON не 96000");
     }
     const Body* aLoadedB = aLoaded->body(aBodyB.id());

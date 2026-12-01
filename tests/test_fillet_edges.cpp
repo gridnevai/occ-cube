@@ -31,7 +31,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -143,7 +143,7 @@ int main()
     check(aLoadedBox != nullptr, "тело с выбранным ребром потерялось");
     if (aLoadedBox)
     {
-      check(near(volume(aLoadedBox->shape()), aOneEdgeVolume, 1.0e-3),
+      check(isNear(volume(aLoadedBox->shape()), aOneEdgeVolume, 1.0e-3),
             "объём после загрузки не совпадает");
     }
   }

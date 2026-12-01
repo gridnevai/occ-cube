@@ -19,7 +19,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance = 1.0e-4)
+bool isNear(double theA, double theB, double theTolerance = 1.0e-4)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -91,7 +91,7 @@ int main()
     const Id arc = s.addArc(a, b, c);
     check(s.addRadius(arc, 20.0) != InvalidId, "радиус дуги не добавился");
     check(s.solve() != Sketch::SolveStatus::Failed, "радиус дуги не решился");
-    check(near(arcCircle(s, arc).radius, 20.0, 0.01), "радиус дуги не 20");
+    check(isNear(arcCircle(s, arc).radius, 20.0, 0.01), "радиус дуги не 20");
   }
 
   // 2. Равные радиусы двух дуг.
@@ -108,7 +108,7 @@ int main()
     s.addRadius(arc1, 10.0);
     check(s.addEqualRadius(arc1, arc2) != InvalidId, "равные радиусы дуг не добавились");
     check(s.solve() != Sketch::SolveStatus::Failed, "равные радиусы дуг не решились");
-    check(near(arcCircle(s, arc1).radius, arcCircle(s, arc2).radius, 1.0e-3),
+    check(isNear(arcCircle(s, arc1).radius, arcCircle(s, arc2).radius, 1.0e-3),
           "радиусы дуг не равны");
   }
 
@@ -125,7 +125,7 @@ int main()
     check(s.solve() != Sketch::SolveStatus::Failed, "точка на дуге не решилась");
     const CircleData circle = arcCircle(s, arc);
     const auto* p = s.point(point);
-    check(near(std::hypot(p->x - circle.cx, p->y - circle.cy), circle.radius, 1.0e-3),
+    check(isNear(std::hypot(p->x - circle.cx, p->y - circle.cy), circle.radius, 1.0e-3),
           "точка не лежит на дуге");
   }
 
@@ -145,7 +145,7 @@ int main()
     check(s.addTangentLineArc(line, arc) != InvalidId, "касание прямой и дуги не добавилось");
     check(s.solve() != Sketch::SolveStatus::Failed, "касание прямой и дуги не решилось");
     const CircleData circle = arcCircle(s, arc);
-    check(near(distanceToLine(s, line, circle.cx, circle.cy), circle.radius, 1.0e-3),
+    check(isNear(distanceToLine(s, line, circle.cx, circle.cy), circle.radius, 1.0e-3),
           "прямая не касается дуги");
   }
 
@@ -168,8 +168,8 @@ int main()
     const CircleData c2d = arcCircle(s, arc2);
     const double centerDistance = std::hypot(c2d.cx - c1d.cx, c2d.cy - c1d.cy);
     const double tangentDistance = std::abs(c1d.radius - c2d.radius);
-    check(near(centerDistance, c1d.radius + c2d.radius, 1.0e-3)
-              || near(centerDistance, tangentDistance, 1.0e-3),
+    check(isNear(centerDistance, c1d.radius + c2d.radius, 1.0e-3)
+              || isNear(centerDistance, tangentDistance, 1.0e-3),
           "дуги не касаются");
   }
 

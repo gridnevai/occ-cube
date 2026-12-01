@@ -35,7 +35,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -101,9 +101,9 @@ int main()
   }
   {
     check(aInfos.front().hasColor, "цвет STEP не импортирован");
-    check(near(aInfos.front().red, 0.9, 0.02), "красный канал цвета неверен");
-    check(near(aInfos.front().green, 0.2, 0.02), "зелёный канал цвета неверен");
-    check(near(aInfos.front().blue, 0.1, 0.02), "синий канал цвета неверен");
+    check(isNear(aInfos.front().red, 0.9, 0.02), "красный канал цвета неверен");
+    check(isNear(aInfos.front().green, 0.2, 0.02), "зелёный канал цвета неверен");
+    check(isNear(aInfos.front().blue, 0.1, 0.02), "синий канал цвета неверен");
     check(hasLayer(aInfos.front().layers, "Layer A"), "слой STEP не импортирован");
   }
 
@@ -135,7 +135,7 @@ int main()
   {
     const Body* aLoadedBody = aLoaded->bodies().front().get();
     check(aLoadedBody->hasColor(), "цвет тела потерялся в JSON");
-    check(near(aLoadedBody->colorRed(), 0.9, 0.02), "красный канал потерялся");
+    check(isNear(aLoadedBody->colorRed(), 0.9, 0.02), "красный канал потерялся");
     check(hasLayer(aLoadedBody->layers(), "Layer A"), "слой потерялся в JSON");
   }
 

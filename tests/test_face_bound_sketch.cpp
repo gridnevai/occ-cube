@@ -36,7 +36,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance = 1.0e-6)
+bool isNear(double theA, double theB, double theTolerance = 1.0e-6)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -58,7 +58,7 @@ std::optional<TopoDS_Face> findTopFace(const TopoDS_Shape& theShape)
     {
       aNormal.Reverse();
     }
-    if (near(aNormal.Z(), 1.0))
+    if (isNear(aNormal.Z(), 1.0))
     {
       return aFace;
     }
@@ -109,7 +109,7 @@ int main()
   aSketch.bindToFace(aBody.id(), aFaceName, aFallback.toStdString());
   const Id aPoint = aSketch.addPoint(0.0, 0.0);
   check(aPoint != InvalidId, "точка эскиза не добавилась");
-  check(near(aSketch.to3d(gp_Pnt2d(0.0, 0.0)).Z(), 40.0),
+  check(isNear(aSketch.to3d(gp_Pnt2d(0.0, 0.0)).Z(), 40.0),
         "начальная плоскость эскиза не на z=40");
 
   // Увеличиваем высоту куба: верхняя грань должна переехать на z=80.
@@ -119,9 +119,9 @@ int main()
                               + aChanged.error);
   check(aSketch.hasFaceBinding(), "привязка эскиза к грани потерялась");
   check(aSketch.faceBodyId() == aBody.id(), "привязка указывает не на то тело");
-  check(near(aSketch.plane().Location().Z(), 80.0),
+  check(isNear(aSketch.plane().Location().Z(), 80.0),
         "плоскость эскиза не переехала вместе с гранью");
-  check(near(aSketch.to3d(gp_Pnt2d(0.0, 0.0)).Z(), 80.0),
+  check(isNear(aSketch.to3d(gp_Pnt2d(0.0, 0.0)).Z(), 80.0),
         "3D-точка эскиза не переехала вместе с гранью");
 
   // Цепочка: эскиз на грани источника → выдавливание в другом теле.
@@ -172,7 +172,7 @@ int main()
           BRepBndLib::Add(aTarget.shape(), aTargetBox);
           double x1 = 0.0, y1 = 0.0, z1 = 0.0, x2 = 0.0, y2 = 0.0, z2 = 0.0;
           aTargetBox.Get(x1, y1, z1, x2, y2, z2);
-          check(near(z1, 40.0), "выдавливание построено не на верхней грани");
+          check(isNear(z1, 40.0), "выдавливание построено не на верхней грани");
 
           aSource.features().front()->parameters().set("dz", 120.0);
           check(aChain.rebuild(aChainContext).success,
@@ -180,7 +180,7 @@ int main()
           Bnd_Box aMovedBox;
           BRepBndLib::Add(aTarget.shape(), aMovedBox);
           aMovedBox.Get(x1, y1, z1, x2, y2, z2);
-          check(near(z1, 80.0),
+          check(isNear(z1, 80.0),
                 "выдавливание не переехало вместе с гранью источника");
         }
       }
@@ -200,7 +200,7 @@ int main()
           "идентификатор тела в привязке потерялся");
     check(aLoadedSketch.faceName() == aFaceName,
           "имя грани в привязке потерялось");
-    check(near(aLoadedSketch.plane().Location().Z(), 80.0),
+    check(isNear(aLoadedSketch.plane().Location().Z(), 80.0),
           "плоскость привязанного эскиза потерялась в JSON");
   }
 

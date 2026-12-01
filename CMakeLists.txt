@@ -5,6 +5,10 @@ project(OccCube VERSION 1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(WIN32)
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 
 # VTK сам по себе не используется, но его таргеты нужны Debian-пакету

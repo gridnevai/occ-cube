@@ -24,7 +24,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance = 1.0e-4)
+bool isNear(double theA, double theB, double theTolerance = 1.0e-4)
 {
   return std::abs(theA - theB) <= theTolerance;
 }

@@ -19,7 +19,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance = 1.0e-5)
+bool isNear(double theA, double theB, double theTolerance = 1.0e-5)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -92,7 +92,7 @@ int main()
     aSketch.addDistance(p3, p4, 10.0);
     check(aSketch.addParallel(l1, l2) != InvalidId, "параллельность не добавилась");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "параллельность не решилась");
-    check(near(cross(aSketch, l1, l2), 0.0, 1.0e-4), "линии не параллельны");
+    check(isNear(cross(aSketch, l1, l2), 0.0, 1.0e-4), "линии не параллельны");
   }
 
   // 2. Перпендикулярность.
@@ -108,7 +108,7 @@ int main()
     aSketch.addDistance(p3, p4, 10.0);
     check(aSketch.addPerpendicular(l1, l2) != InvalidId, "перпендикулярность не добавилась");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "перпендикулярность не решилась");
-    check(near(dot(aSketch, l1, l2), 0.0, 1.0e-4), "линии не перпендикулярны");
+    check(isNear(dot(aSketch, l1, l2), 0.0, 1.0e-4), "линии не перпендикулярны");
   }
 
   // 3. Равные длины.
@@ -123,7 +123,7 @@ int main()
     aSketch.addDistance(p1, p2, 10.0);
     check(aSketch.addEqualLength(l1, l2) != InvalidId, "равенство длин не добавилось");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "равенство длин не решилось");
-    check(near(length(aSketch, l1), length(aSketch, l2), 1.0e-4), "длины не равны");
+    check(isNear(length(aSketch, l1), length(aSketch, l2), 1.0e-4), "длины не равны");
   }
 
   // 4. Угол 45°.
@@ -141,7 +141,7 @@ int main()
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "угол не решился");
     const double anAngle =
         std::acos(std::abs(dot(aSketch, l1, l2)) / (length(aSketch, l1) * length(aSketch, l2)));
-    check(near(anAngle * 180.0 / 3.14159265358979323846, 45.0, 0.1),
+    check(isNear(anAngle * 180.0 / 3.14159265358979323846, 45.0, 0.1),
           "угол между линиями не 45°");
   }
 
@@ -156,7 +156,7 @@ int main()
     aSketch.addFixed(p2);
     check(aSketch.addPointOnLine(point, lineId) != InvalidId, "точка на линии не добавилась");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "точка на линии не решилась");
-    check(near(distanceToLine(aSketch, lineId, *aSketch.point(point)), 0.0, 1.0e-5),
+    check(isNear(distanceToLine(aSketch, lineId, *aSketch.point(point)), 0.0, 1.0e-5),
           "точка не лежит на линии");
   }
 
@@ -173,7 +173,7 @@ int main()
     const auto* aCircle = aSketch.circle(circleId);
     const auto* aCenter = aSketch.point(aCircle->center);
     const auto* aPoint = aSketch.point(point);
-    check(near(std::hypot(aPoint->x - aCenter->x, aPoint->y - aCenter->y),
+    check(isNear(std::hypot(aPoint->x - aCenter->x, aPoint->y - aCenter->y),
                aCircle->radius, 1.0e-4),
           "точка не лежит на окружности");
   }
@@ -193,7 +193,7 @@ int main()
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "касание не решилось");
     const auto* aCircle = aSketch.circle(circleId);
     const auto* aCenter = aSketch.point(aCircle->center);
-    check(near(distanceToLine(aSketch, lineId, *aCenter), aCircle->radius, 1.0e-4),
+    check(isNear(distanceToLine(aSketch, lineId, *aCenter), aCircle->radius, 1.0e-4),
           "прямая не касается окружности");
   }
 
@@ -220,7 +220,7 @@ int main()
     const double aDistance =
         std::abs((aMidX - b1->x) * (b2->y - b1->y) - (aMidY - b1->y) * (b2->x - b1->x))
         / anAxisLength;
-    check(near(aDistance, 0.0, 1.0e-4), "середина не лежит на оси симметрии");
+    check(isNear(aDistance, 0.0, 1.0e-4), "середина не лежит на оси симметрии");
   }
 
   // 9. Диаметр.
@@ -229,7 +229,7 @@ int main()
     const Id circleId = aSketch.addCircle(0, 0, 5.0);
     check(aSketch.addDiameter(circleId, 20.0) != InvalidId, "диаметр не добавился");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "диаметр не решился");
-    check(near(aSketch.circle(circleId)->radius, 10.0, 1.0e-5), "радиус не 10");
+    check(isNear(aSketch.circle(circleId)->radius, 10.0, 1.0e-5), "радиус не 10");
   }
 
   // 10. Равные радиусы.
@@ -240,7 +240,7 @@ int main()
     aSketch.addRadius(c1, 6.0);
     check(aSketch.addEqualRadius(c1, c2) != InvalidId, "равные радиусы не добавились");
     check(aSketch.solve() != Sketch::SolveStatus::Failed, "равные радиусы не решились");
-    check(near(aSketch.circle(c1)->radius, aSketch.circle(c2)->radius, 1.0e-5),
+    check(isNear(aSketch.circle(c1)->radius, aSketch.circle(c2)->radius, 1.0e-5),
           "радиусы не равны");
   }
 

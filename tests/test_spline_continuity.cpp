@@ -26,7 +26,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -166,7 +166,7 @@ int main()
     check(aCurves.size() == 2, "G2: не найдены две кривые в общей точке");
     if (aCurves.size() == 2)
     {
-      check(near(aCurves[0].curvature, aCurves[1].curvature, 5.0e-3),
+      check(isNear(aCurves[0].curvature, aCurves[1].curvature, 5.0e-3),
             "G2: кривизна в общей точке не совпала");
       check(tangentCross(aCurves[0].tangent, aCurves[1].tangent) < 1.0e-3,
             "G2: касательные не параллельны");
@@ -202,7 +202,7 @@ int main()
     check(aCurves.size() == 2, "G2-5: не найдены две кривые в общей точке");
     if (aCurves.size() == 2)
     {
-      check(near(aCurves[0].curvature, aCurves[1].curvature, 5.0e-3),
+      check(isNear(aCurves[0].curvature, aCurves[1].curvature, 5.0e-3),
             "G2-5: кривизна в общей точке не совпала");
       check(tangentCross(aCurves[0].tangent, aCurves[1].tangent) < 1.0e-3,
             "G2-5: касательные не параллельны");

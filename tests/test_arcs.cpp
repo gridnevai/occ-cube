@@ -27,7 +27,7 @@ void check(bool theCondition, const std::string& theMessage)
   }
 }
 
-bool near(double theA, double theB, double theTolerance)
+bool isNear(double theA, double theB, double theTolerance)
 {
   return std::abs(theA - theB) <= theTolerance;
 }
@@ -101,7 +101,7 @@ int main()
   const RebuildResult aResult = aDocument.rebuild(aContext);
   check(aResult.success, "выдавливание дуги не удалось: " + aResult.error);
   const double aExpected = 3.14159265358979323846 * 10.0 * 10.0 / 2.0 * 4.0;
-  check(near(volume(aBody.shape()), aExpected, aExpected * 1.0e-3),
+  check(isNear(volume(aBody.shape()), aExpected, aExpected * 1.0e-3),
         "объём полукруглого тела неверный");
 
   // 3. JSON-круговорот дуги.
