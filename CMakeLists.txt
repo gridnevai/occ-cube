@@ -329,3 +329,10 @@ add_executable(occcad_ocaf_naming_tests
 target_link_libraries(occcad_ocaf_naming_tests PRIVATE occcad_core)
 
 add_test(NAME occcad_ocaf_naming_tests COMMAND occcad_ocaf_naming_tests)
+
+add_executable(occcad_ocaf_sketch_tests
+    tests/test_ocaf_sketch.cpp
+)
+target_link_libraries(occcad_ocaf_sketch_tests PRIVATE occcad_core)
+
+add_test(NAME occcad_ocaf_sketch_tests COMMAND occcad_ocaf_sketch_tests)

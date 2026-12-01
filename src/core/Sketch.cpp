@@ -291,6 +291,12 @@ QString Sketch::constraintTypeName(ConstraintType theType)
   return constraintToString(theType);
 }
 
+bool Sketch::isDimensionConstraint(ConstraintType theType)
+{
+  return theType == ConstraintType::Distance || theType == ConstraintType::Radius
+         || theType == ConstraintType::Diameter || theType == ConstraintType::Angle;
+}
+
 bool Sketch::isValidPoint(Id theId) const
 {
   return point(theId) != nullptr;

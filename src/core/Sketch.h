@@ -185,6 +185,8 @@ public:
 
   //! Строковое имя типа ограничения для OCAF/JSON.
   static QString constraintTypeName(ConstraintType theType);
+  //! Является ли ограничение размером (а не геометрической связью).
+  static bool isDimensionConstraint(ConstraintType theType);
   //! Следующий свободный id эскиза (для OCAF/JSON).
   Id nextIdValue() const { return myNextId; }
 

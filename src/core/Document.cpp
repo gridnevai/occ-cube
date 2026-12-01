@@ -281,12 +281,17 @@ void writeSketchOcaf(const TDF_Label& theLabel, const Sketch& theSketch)
     TDataStd_Name::Set(aLabel, toExtended("Spline"));
     Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
     setRealValue(aValue, "id", static_cast<double>(aSpline.id));
-    QStringList aIds;
-    for (const Id aPointId : aSpline.points)
+    const TDF_Label aControlPoints = aLabel.NewChild();
+    TDataStd_Name::Set(aControlPoints, toExtended("ControlPoints"));
+    for (std::size_t i = 0; i < aSpline.points.size(); ++i)
     {
-      aIds.append(QString::number(static_cast<qulonglong>(aPointId)));
+      const TDF_Label aPointRef = aControlPoints.NewChild();
+      TDataStd_Name::Set(aPointRef, toExtended("PointRef"));
+      Handle(TDataStd_NamedData) aPointData = TDataStd_NamedData::Set(aPointRef);
+      setIntValue(aPointData, "index", static_cast<int>(i));
+      setRealValue(aPointData, "pointId",
+                   static_cast<double>(aSpline.points[i]));
     }
-    setStringValue(aValue, "points", aIds.join(QLatin1Char(',')).toStdString());
   }
 
   const TDF_Label aConstraints = theLabel.NewChild();
@@ -303,6 +308,34 @@ void writeSketchOcaf(const TDF_Label& theLabel, const Sketch& theSketch)
     setRealValue(aValue, "b", static_cast<double>(aConstraint.b));
     setRealValue(aValue, "c", static_cast<double>(aConstraint.c));
     setRealValue(aValue, "value", aConstraint.value);
+    if (Sketch::isDimensionConstraint(aConstraint.type))
+    {
+      const TDF_Label aDimensionLabel = aLabel.NewChild();
+      TDataStd_Name::Set(aDimensionLabel, toExtended("Dimension"));
+      Handle(TDataStd_NamedData) aDimension = TDataStd_NamedData::Set(aDimensionLabel);
+      const QString aKind = Sketch::constraintTypeName(aConstraint.type);
+      setStringValue(aDimension, "kind", aKind.toStdString());
+      setRealValue(aDimension, "value", aConstraint.value);
+      double aDisplayValue = aConstraint.value;
+      QString aSuffix = QStringLiteral(" мм");
+      if (aConstraint.type == Sketch::ConstraintType::Angle)
+      {
+        aDisplayValue = aConstraint.value * 180.0 / 3.14159265358979323846;
+        aSuffix = QStringLiteral(" °");
+      }
+      QString anAnnotation =
+          QStringLiteral("%1 %2%3")
+              .arg(aKind, QString::number(aDisplayValue, 'g', 6), aSuffix);
+      if (aConstraint.type == Sketch::ConstraintType::Radius)
+      {
+        anAnnotation.prepend(QStringLiteral("R "));
+      }
+      else if (aConstraint.type == Sketch::ConstraintType::Diameter)
+      {
+        anAnnotation.prepend(QStringLiteral("Ø "));
+      }
+      setStringValue(aDimension, "annotation", anAnnotation.toStdString());
+    }
   }
 }
 
@@ -359,49 +392,63 @@ std::unique_ptr<Sketch> readSketchOcaf(const TDF_Label& theLabel, QString* theEr
       {
         Handle(TDataStd_NamedData) anEntity;
         anIt.Value().FindAttribute(TDataStd_NamedData::GetID(), anEntity);
-        anArray.append(theBuilder(anEntity));
+        anArray.append(theBuilder(anIt.Value(), anEntity));
       }
     }
     aJson[QString::fromLatin1(theContainer).toLower()] = anArray;
   };
 
-  readEntities("Points", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Points", [](const TDF_Label&, const Handle(TDataStd_NamedData)& d)
   {
     return QJsonObject{{"id", namedReal(d, "id", 0.0)},
                        {"x", namedReal(d, "x", 0.0)},
                        {"y", namedReal(d, "y", 0.0)},
                        {"fixed", namedInteger(d, "fixed", 0) != 0}};
   });
-  readEntities("Lines", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Lines", [](const TDF_Label&, const Handle(TDataStd_NamedData)& d)
   {
     return QJsonObject{{"id", namedReal(d, "id", 0.0)},
                        {"p1", namedReal(d, "p1", 0.0)},
                        {"p2", namedReal(d, "p2", 0.0)}};
   });
-  readEntities("Circles", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Circles", [](const TDF_Label&, const Handle(TDataStd_NamedData)& d)
   {
     return QJsonObject{{"id", namedReal(d, "id", 0.0)},
                        {"center", namedReal(d, "center", 0.0)},
                        {"radius", namedReal(d, "radius", 0.0)}};
   });
-  readEntities("Arcs", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Arcs", [](const TDF_Label&, const Handle(TDataStd_NamedData)& d)
   {
     return QJsonObject{{"id", namedReal(d, "id", 0.0)},
                        {"start", namedReal(d, "start", 0.0)},
                        {"mid", namedReal(d, "mid", 0.0)},
                        {"end", namedReal(d, "end", 0.0)}};
   });
-  readEntities("Splines", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Splines", [](const TDF_Label& l, const Handle(TDataStd_NamedData)& d)
   {
     QJsonArray aPoints;
-    for (const QString& anId : namedString(d, "points").split(QLatin1Char(','),
-                                                              Qt::SkipEmptyParts))
+    const TDF_Label aControlPoints = childByName(l, "ControlPoints");
+    if (!aControlPoints.IsNull())
     {
-      aPoints.append(anId.toDouble());
+      for (TDF_ChildIterator anIt(aControlPoints); anIt.More(); anIt.Next())
+      {
+        Handle(TDataStd_NamedData) aPointData;
+        anIt.Value().FindAttribute(TDataStd_NamedData::GetID(), aPointData);
+        aPoints.append(namedReal(aPointData, "pointId", 0.0));
+      }
+    }
+    else
+    {
+      // Совместимость со старым строковым форматом.
+      for (const QString& anId : namedString(d, "points").split(QLatin1Char(','),
+                                                                Qt::SkipEmptyParts))
+      {
+        aPoints.append(anId.toDouble());
+      }
     }
     return QJsonObject{{"id", namedReal(d, "id", 0.0)}, {"points", aPoints}};
   });
-  readEntities("Constraints", [](const Handle(TDataStd_NamedData)& d)
+  readEntities("Constraints", [](const TDF_Label&, const Handle(TDataStd_NamedData)& d)
   {
     return QJsonObject{{"id", namedReal(d, "id", 0.0)},
                        {"type", namedString(d, "type")},
