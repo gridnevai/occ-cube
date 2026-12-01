@@ -213,6 +213,7 @@ bool lineIntersection(const gp_Pnt2d& thePoint1, const gp_Pnt2d& theDir1,
 bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
                      const QString& theText, const gp_Ax3& thePlane,
                      const gp_Pnt2d& thePosition, double theHeight,
+                     const gp_Dir& theTextX, bool theFlipY,
                      bool theCentered, bool& theHasShape)
 {
   if (theText.isEmpty() || theHeight <= 1.0e-9)
@@ -247,7 +248,7 @@ bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
     const gp_Pnt aTarget =
         thePlane.Location().Translated(gp_Vec(thePlane.XDirection()) * thePosition.X()
                                        + gp_Vec(thePlane.YDirection()) * thePosition.Y());
-    const gp_Ax3 aPen(aTarget, thePlane.Direction(), thePlane.XDirection());
+    const gp_Ax3 aPen(aTarget, thePlane.Direction(), theTextX);
     StdPrs_BRepTextBuilder aTextBuilder;
     TopoDS_Shape aShape = aTextBuilder.Perform(
         aFont, NCollection_String(aUtf8.constData()), aPen,
@@ -267,20 +268,22 @@ bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
       return false;
     }
 
-    // Глифы BRep строятся с осью Y, направленной вниз относительно вида
-    // эскиза. Поворачиваем их на 180° вокруг локальной оси X и добавляем
-    // только рёбра — так подписи читаются правильно и не зависят от
-    // ориентации граней.
-    gp_Trsf aFlip;
-    aFlip.SetRotation(gp_Ax1(aTarget, thePlane.XDirection()),
-                      3.14159265358979323846);
-    const TopoDS_Shape aFlipped =
-        BRepBuilderAPI_Transform(aScaled, aFlip, Standard_True).Shape();
-    if (aFlipped.IsNull())
+    // Глифы BRep строятся с осью Y, направленной вниз. Если на экране
+    // ось Y эскиза смотрит вверх, разворачиваем текст на 180° вокруг X.
+    // Добавляем только рёбра — они не зависят от ориентации граней.
+    TopoDS_Shape aText = aScaled;
+    if (theFlipY)
     {
-      return false;
+      gp_Trsf aFlip;
+      aFlip.SetRotation(gp_Ax1(aTarget, theTextX),
+                        3.14159265358979323846);
+      aText = BRepBuilderAPI_Transform(aScaled, aFlip, Standard_True).Shape();
+      if (aText.IsNull())
+      {
+        return false;
+      }
     }
-    for (TopExp_Explorer anEdge(aFlipped, TopAbs_EDGE); anEdge.More();
+    for (TopExp_Explorer anEdge(aText, TopAbs_EDGE); anEdge.More();
          anEdge.Next())
     {
       theBuilder.Add(theCompound, anEdge.Current());
@@ -1293,6 +1296,29 @@ void OcctView::rebuildSketchAnnotations()
   const Quantity_Color aDimensionColor(0.15, 0.85, 1.0, Quantity_TOC_sRGB);
   const Quantity_Color aConstraintColor(1.0, 0.45, 0.85, Quantity_TOC_sRGB);
 
+  // Ориентируем базис текста по экрану: если ось X эскиза смотрит
+  // влево, разворачиваем подписи на 180° в плоскости.
+  const gp_Ax3& aPlaneAxes = mySketch->plane();
+  gp_Dir aTextX = aPlaneAxes.XDirection();
+  bool isYUpOnScreen = true;
+  if (!myV3dView.IsNull())
+  {
+    Standard_Integer x0 = 0, y0 = 0, x1 = 1, y1 = 0, x2 = 0, y2 = 0;
+    const gp_Pnt aOrigin = aPlaneAxes.Location();
+    const gp_Pnt aAlongX =
+        aOrigin.Translated(gp_Vec(aPlaneAxes.XDirection()) * 10.0);
+    const gp_Pnt aAlongY =
+        aOrigin.Translated(gp_Vec(aPlaneAxes.YDirection()) * 10.0);
+    myV3dView->Convert(aOrigin.X(), aOrigin.Y(), aOrigin.Z(), x0, y0);
+    myV3dView->Convert(aAlongX.X(), aAlongX.Y(), aAlongX.Z(), x1, y1);
+    myV3dView->Convert(aAlongY.X(), aAlongY.Y(), aAlongY.Z(), x2, y2);
+    if (x1 < x0)
+    {
+      aTextX.Reverse();
+    }
+    isYUpOnScreen = y2 >= y0;
+  }
+
   TopoDS_Compound aDimensions;
   BRep_Builder aDimensionBuilder;
   aDimensionBuilder.MakeCompound(aDimensions);
@@ -1494,7 +1520,7 @@ void OcctView::rebuildSketchAnnotations()
         appendTextShape(aDimensions, aDimensionBuilder,
                         formatNumber(aConstraint.value), mySketch->plane(),
                         add(aMid, aNormal, aDistance + aScale * 1.1), aTextHeight,
-                        true, hasDimensions);
+                        aTextX, !isYUpOnScreen, true, hasDimensions);
         continue;
       }
       case occad::Sketch::ConstraintType::Radius:
@@ -1547,7 +1573,7 @@ void OcctView::rebuildSketchAnnotations()
         }
         appendTextShape(aDimensions, aDimensionBuilder, aText, mySketch->plane(),
                         add(anElbow, gp_Pnt2d(1.0, 0.55), aScale * 1.6),
-                        aTextHeight, true, hasDimensions);
+                        aTextHeight, aTextX, !isYUpOnScreen, true, hasDimensions);
         continue;
       }
       case occad::Sketch::ConstraintType::Angle:
@@ -1607,7 +1633,7 @@ void OcctView::rebuildSketchAnnotations()
             aDimensions, aDimensionBuilder, aText, mySketch->plane(),
             add(anOrigin, gp_Pnt2d(std::cos(aMidAngle), std::sin(aMidAngle)),
                 anArcRadius + aScale * 0.9),
-            aTextHeight, true, hasDimensions);
+            aTextHeight, aTextX, !isYUpOnScreen, true, hasDimensions);
         continue;
       }
       default:
@@ -1723,7 +1749,7 @@ void OcctView::rebuildSketchAnnotations()
     appendTextShape(aGlyphs, aGlyphBuilder, aGlyph, mySketch->plane(),
                     add(anAnchor, gp_Pnt2d(0.0, 1.0),
                         aScale * (1.2 + aSlot * 1.5)),
-                    aGlyphHeight, true, hasGlyphs);
+                    aGlyphHeight, aTextX, !isYUpOnScreen, true, hasGlyphs);
   }
 
   const auto displayCompound = [&](const TopoDS_Compound& theCompound,
