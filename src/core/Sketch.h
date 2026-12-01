@@ -183,6 +183,11 @@ public:
   //! G2-гладкость двух сплайнов в их общей концевой точке.
   Id addSplineG2(Id theFirstSpline, Id theSecondSpline);
 
+  //! Строковое имя типа ограничения для OCAF/JSON.
+  static QString constraintTypeName(ConstraintType theType);
+  //! Следующий свободный id эскиза (для OCAF/JSON).
+  Id nextIdValue() const { return myNextId; }
+
   //! Переместить точку (например, при перетаскивании).
   bool movePoint(Id thePoint, double theX, double theY);
 

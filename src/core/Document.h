@@ -62,6 +62,8 @@ public:
   //! Восстановить документ из OCAF-модели.
   static std::unique_ptr<Document> fromOcafBase64(const QString& theText,
                                                   QString* theError = nullptr);
+  //! Сохранить сырой BinOcaf-файл (.xbf).
+  bool saveOcaf(const QString& thePath, QString* theError = nullptr) const;
 
   QJsonObject toJson() const;
   static std::unique_ptr<Document> fromJson(const QJsonObject& theJson,

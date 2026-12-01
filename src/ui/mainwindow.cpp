@@ -365,6 +365,8 @@ void MainWindow::createMenus()
   anExportMenu->addAction(actionIcon("iges"), tr("IGES…"), this, &MainWindow::exportIges);
   anExportMenu->addAction(actionIcon("stl"), tr("STL…"), this, &MainWindow::exportStl);
   anExportMenu->addAction(actionIcon("brep"), tr("BREP…"), this, &MainWindow::exportBrep);
+  anExportMenu->addAction(actionIcon("saveas"), tr("OCAF (.xbf)…"), this,
+                          &MainWindow::exportOcaf);
   aFileMenu->addSeparator();
   aFileMenu->addAction(actionIcon("exit"), tr("Выход"), this, &QWidget::close);
 
@@ -1205,7 +1207,7 @@ void MainWindow::openDocument()
                                               : QFileInfo(myFilePath).path();
   const QString aFile = QFileDialog::getOpenFileName(
       this, tr("Открыть документ"), aStart,
-      tr("OccCAD (*.occcad *.json);;Все файлы (*)"));
+      tr("OccCAD (*.occcad *.json *.xbf);;OCAF (*.xbf);;Все файлы (*)"));
   if (aFile.isEmpty())
   {
     return;
@@ -1631,6 +1633,28 @@ void MainWindow::exportBrep()
 {
   exportShape(tr("Экспорт BREP"), tr("BREP (*.brep)"), QStringLiteral("brep"),
               &occad::writeBrep);
+}
+
+void MainWindow::exportOcaf()
+{
+  if (!myDocument)
+  {
+    return;
+  }
+  const QString aPath = exportPath(tr("Экспорт OCAF"), tr("OCAF (*.xbf)"),
+                                   QStringLiteral("xbf"));
+  if (aPath.isEmpty())
+  {
+    return;
+  }
+  QString anError;
+  if (!myDocument->saveOcaf(aPath, &anError))
+  {
+    QMessageBox::critical(this, tr("Экспорт OCAF"),
+                          tr("Не удалось сохранить OCAF:\n%1").arg(anError));
+    return;
+  }
+  statusBar()->showMessage(tr("OCAF сохранён: %1").arg(aPath), 5000);
 }
 
 void MainWindow::rebuildDocument()

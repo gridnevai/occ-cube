@@ -286,6 +286,11 @@ Sketch::Sketch(Id theId, std::string theName, const gp_Ax3& thePlane)
 {
 }
 
+QString Sketch::constraintTypeName(ConstraintType theType)
+{
+  return constraintToString(theType);
+}
+
 bool Sketch::isValidPoint(Id theId) const
 {
   return point(theId) != nullptr;

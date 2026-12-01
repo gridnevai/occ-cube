@@ -78,6 +78,7 @@ private:
   void exportIges();
   void exportStl();
   void exportBrep();
+  void exportOcaf();
   using ShapeWriter = bool (*)(const TopoDS_Shape&, const QString&, QString*);
   void exportShape(const QString& theTitle, const QString& theFilter,
                    const QString& theSuffix, ShapeWriter theWriter);

@@ -173,6 +173,247 @@ Parameters readFeatureParameters(const Handle(TDataStd_NamedData)& theData)
   return aParameters;
 }
 
+
+void setRealValue(const Handle(TDataStd_NamedData)& theData, const char* theKey,
+                  double theValue)
+{
+  theData->SetReal(toExtended(theKey), theValue);
+}
+
+void setIntValue(const Handle(TDataStd_NamedData)& theData, const char* theKey,
+                 int theValue)
+{
+  theData->SetInteger(toExtended(theKey), static_cast<Standard_Integer>(theValue));
+}
+
+void setStringValue(const Handle(TDataStd_NamedData)& theData, const char* theKey,
+                    const std::string& theValue)
+{
+  theData->SetString(toExtended(theKey), toExtended(theValue));
+}
+
+void writeSketchOcaf(const TDF_Label& theLabel, const Sketch& theSketch)
+{
+  Handle(TDataStd_NamedData) aData = TDataStd_NamedData::Set(theLabel);
+  setRealValue(aData, "id", static_cast<double>(theSketch.id()));
+  setStringValue(aData, "name", theSketch.name());
+  setRealValue(aData, "nextId", static_cast<double>(theSketch.nextIdValue()));
+
+  const TDF_Label aPlaneLabel = theLabel.NewChild();
+  TDataStd_Name::Set(aPlaneLabel, toExtended("Plane"));
+  Handle(TDataStd_NamedData) aPlane = TDataStd_NamedData::Set(aPlaneLabel);
+  const gp_Ax3& anAxes = theSketch.plane();
+  setRealValue(aPlane, "originX", anAxes.Location().X());
+  setRealValue(aPlane, "originY", anAxes.Location().Y());
+  setRealValue(aPlane, "originZ", anAxes.Location().Z());
+  setRealValue(aPlane, "normalX", anAxes.Direction().X());
+  setRealValue(aPlane, "normalY", anAxes.Direction().Y());
+  setRealValue(aPlane, "normalZ", anAxes.Direction().Z());
+  setRealValue(aPlane, "xdirX", anAxes.XDirection().X());
+  setRealValue(aPlane, "xdirY", anAxes.XDirection().Y());
+  setRealValue(aPlane, "xdirZ", anAxes.XDirection().Z());
+
+  if (theSketch.hasFaceBinding())
+  {
+    const TDF_Label aBindingLabel = theLabel.NewChild();
+    TDataStd_Name::Set(aBindingLabel, toExtended("FaceBinding"));
+    Handle(TDataStd_NamedData) aBinding = TDataStd_NamedData::Set(aBindingLabel);
+    setRealValue(aBinding, "bodyId", static_cast<double>(theSketch.faceBodyId()));
+    setStringValue(aBinding, "name", theSketch.faceName());
+    setStringValue(aBinding, "fallback", theSketch.faceFallback());
+  }
+
+  const TDF_Label aPoints = theLabel.NewChild();
+  TDataStd_Name::Set(aPoints, toExtended("Points"));
+  for (const Sketch::Point& aPoint : theSketch.points())
+  {
+    const TDF_Label aLabel = aPoints.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Point"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(aPoint.id));
+    setRealValue(aValue, "x", aPoint.x);
+    setRealValue(aValue, "y", aPoint.y);
+    setIntValue(aValue, "fixed", aPoint.fixed ? 1 : 0);
+  }
+
+  const TDF_Label aLines = theLabel.NewChild();
+  TDataStd_Name::Set(aLines, toExtended("Lines"));
+  for (const Sketch::Line& aLine : theSketch.lines())
+  {
+    const TDF_Label aLabel = aLines.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Line"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(aLine.id));
+    setRealValue(aValue, "p1", static_cast<double>(aLine.p1));
+    setRealValue(aValue, "p2", static_cast<double>(aLine.p2));
+  }
+
+  const TDF_Label aCircles = theLabel.NewChild();
+  TDataStd_Name::Set(aCircles, toExtended("Circles"));
+  for (const Sketch::Circle& aCircle : theSketch.circles())
+  {
+    const TDF_Label aLabel = aCircles.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Circle"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(aCircle.id));
+    setRealValue(aValue, "center", static_cast<double>(aCircle.center));
+    setRealValue(aValue, "radius", aCircle.radius);
+  }
+
+  const TDF_Label aArcs = theLabel.NewChild();
+  TDataStd_Name::Set(aArcs, toExtended("Arcs"));
+  for (const Sketch::Arc& anArc : theSketch.arcs())
+  {
+    const TDF_Label aLabel = aArcs.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Arc"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(anArc.id));
+    setRealValue(aValue, "start", static_cast<double>(anArc.start));
+    setRealValue(aValue, "mid", static_cast<double>(anArc.mid));
+    setRealValue(aValue, "end", static_cast<double>(anArc.end));
+  }
+
+  const TDF_Label aSplines = theLabel.NewChild();
+  TDataStd_Name::Set(aSplines, toExtended("Splines"));
+  for (const Sketch::Spline& aSpline : theSketch.splines())
+  {
+    const TDF_Label aLabel = aSplines.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Spline"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(aSpline.id));
+    QStringList aIds;
+    for (const Id aPointId : aSpline.points)
+    {
+      aIds.append(QString::number(static_cast<qulonglong>(aPointId)));
+    }
+    setStringValue(aValue, "points", aIds.join(QLatin1Char(',')).toStdString());
+  }
+
+  const TDF_Label aConstraints = theLabel.NewChild();
+  TDataStd_Name::Set(aConstraints, toExtended("Constraints"));
+  for (const Sketch::Constraint& aConstraint : theSketch.constraints())
+  {
+    const TDF_Label aLabel = aConstraints.NewChild();
+    TDataStd_Name::Set(aLabel, toExtended("Constraint"));
+    Handle(TDataStd_NamedData) aValue = TDataStd_NamedData::Set(aLabel);
+    setRealValue(aValue, "id", static_cast<double>(aConstraint.id));
+    setStringValue(aValue, "type",
+                   Sketch::constraintTypeName(aConstraint.type).toStdString());
+    setRealValue(aValue, "a", static_cast<double>(aConstraint.a));
+    setRealValue(aValue, "b", static_cast<double>(aConstraint.b));
+    setRealValue(aValue, "c", static_cast<double>(aConstraint.c));
+    setRealValue(aValue, "value", aConstraint.value);
+  }
+}
+
+std::unique_ptr<Sketch> readSketchOcaf(const TDF_Label& theLabel, QString* theError)
+{
+  Handle(TDataStd_NamedData) aData;
+  theLabel.FindAttribute(TDataStd_NamedData::GetID(), aData);
+
+  const TDF_Label aPlaneLabel = childByName(theLabel, "Plane");
+  Handle(TDataStd_NamedData) aPlane;
+  if (!aPlaneLabel.IsNull())
+  {
+    aPlaneLabel.FindAttribute(TDataStd_NamedData::GetID(), aPlane);
+  }
+  if (aPlane.IsNull())
+  {
+    if (theError) *theError = QStringLiteral("OCAF: у эскиза нет плоскости");
+    return nullptr;
+  }
+
+  QJsonObject aJson;
+  aJson["id"] = namedReal(aData, "id", 0.0);
+  aJson["name"] = namedString(aData, "name");
+  aJson["nextId"] = namedReal(aData, "nextId", 1.0);
+  QJsonObject aPlaneJson;
+  aPlaneJson["origin"] = QJsonArray{namedReal(aPlane, "originX"),
+                                     namedReal(aPlane, "originY"),
+                                     namedReal(aPlane, "originZ")};
+  aPlaneJson["normal"] = QJsonArray{namedReal(aPlane, "normalX"),
+                                     namedReal(aPlane, "normalY"),
+                                     namedReal(aPlane, "normalZ")};
+  aPlaneJson["xdir"] = QJsonArray{namedReal(aPlane, "xdirX"),
+                                   namedReal(aPlane, "xdirY"),
+                                   namedReal(aPlane, "xdirZ")};
+  aJson["plane"] = aPlaneJson;
+
+  const TDF_Label aBindingLabel = childByName(theLabel, "FaceBinding");
+  if (!aBindingLabel.IsNull())
+  {
+    Handle(TDataStd_NamedData) aBinding;
+    aBindingLabel.FindAttribute(TDataStd_NamedData::GetID(), aBinding);
+    aJson["faceBinding"] = QJsonObject{{"bodyId", namedReal(aBinding, "bodyId", 0.0)},
+                                       {"name", namedString(aBinding, "name")},
+                                       {"fallback", namedString(aBinding, "fallback")}};
+  }
+
+  const auto readEntities = [&](const char* theContainer, auto&& theBuilder)
+  {
+    QJsonArray anArray;
+    const TDF_Label aContainerLabel = childByName(theLabel, theContainer);
+    if (!aContainerLabel.IsNull())
+    {
+      for (TDF_ChildIterator anIt(aContainerLabel); anIt.More(); anIt.Next())
+      {
+        Handle(TDataStd_NamedData) anEntity;
+        anIt.Value().FindAttribute(TDataStd_NamedData::GetID(), anEntity);
+        anArray.append(theBuilder(anEntity));
+      }
+    }
+    aJson[QString::fromLatin1(theContainer).toLower()] = anArray;
+  };
+
+  readEntities("Points", [](const Handle(TDataStd_NamedData)& d)
+  {
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)},
+                       {"x", namedReal(d, "x", 0.0)},
+                       {"y", namedReal(d, "y", 0.0)},
+                       {"fixed", namedInteger(d, "fixed", 0) != 0}};
+  });
+  readEntities("Lines", [](const Handle(TDataStd_NamedData)& d)
+  {
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)},
+                       {"p1", namedReal(d, "p1", 0.0)},
+                       {"p2", namedReal(d, "p2", 0.0)}};
+  });
+  readEntities("Circles", [](const Handle(TDataStd_NamedData)& d)
+  {
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)},
+                       {"center", namedReal(d, "center", 0.0)},
+                       {"radius", namedReal(d, "radius", 0.0)}};
+  });
+  readEntities("Arcs", [](const Handle(TDataStd_NamedData)& d)
+  {
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)},
+                       {"start", namedReal(d, "start", 0.0)},
+                       {"mid", namedReal(d, "mid", 0.0)},
+                       {"end", namedReal(d, "end", 0.0)}};
+  });
+  readEntities("Splines", [](const Handle(TDataStd_NamedData)& d)
+  {
+    QJsonArray aPoints;
+    for (const QString& anId : namedString(d, "points").split(QLatin1Char(','),
+                                                              Qt::SkipEmptyParts))
+    {
+      aPoints.append(anId.toDouble());
+    }
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)}, {"points", aPoints}};
+  });
+  readEntities("Constraints", [](const Handle(TDataStd_NamedData)& d)
+  {
+    return QJsonObject{{"id", namedReal(d, "id", 0.0)},
+                       {"type", namedString(d, "type")},
+                       {"a", namedReal(d, "a", 0.0)},
+                       {"b", namedReal(d, "b", 0.0)},
+                       {"c", namedReal(d, "c", 0.0)},
+                       {"value", namedReal(d, "value", 0.0)}};
+  });
+
+  return Sketch::fromJson(aJson, theError);
+}
+
 } // namespace
 
 Document::Document()
@@ -379,11 +620,7 @@ QString Document::toOcafBase64(QString* theError) const
       Handle(TDataStd_NamedData) aSketchData = TDataStd_NamedData::Set(aSketchLabel);
       aSketchData->SetReal(toExtended("id"), static_cast<double>(aSketch->id()));
       aSketchData->SetString(toExtended("name"), toExtended(aSketch->name()));
-      aSketchData->SetString(
-          toExtended("json"),
-          toExtended(QString::fromUtf8(
-                         QJsonDocument(aSketch->toJson()).toJson(QJsonDocument::Compact))
-                         .toStdString()));
+      writeSketchOcaf(aSketchLabel, *aSketch);
     }
 
     std::ostringstream aStream;
@@ -411,6 +648,39 @@ QString Document::toOcafBase64(QString* theError) const
   }
 }
 
+bool Document::saveOcaf(const QString& thePath, QString* theError) const
+{
+  const QString anOcaf = toOcafBase64(theError);
+  if (anOcaf.isEmpty())
+  {
+    return false;
+  }
+  const QByteArray aData = QByteArray::fromBase64(anOcaf.toLatin1());
+  QSaveFile aFile(thePath);
+  if (!aFile.open(QIODevice::WriteOnly))
+  {
+    if (theError)
+    {
+      *theError = aFile.errorString();
+    }
+    return false;
+  }
+  if (aFile.write(aData) != aData.size() || !aFile.commit())
+  {
+    if (theError)
+    {
+      *theError = aFile.errorString();
+    }
+    aFile.cancelWriting();
+    return false;
+  }
+  if (theError)
+  {
+    theError->clear();
+  }
+  return true;
+}
+
 std::unique_ptr<Document> Document::fromOcafBase64(const QString& theText,
                                                    QString* theError)
 {
@@ -434,8 +704,10 @@ std::unique_ptr<Document> Document::fromOcafBase64(const QString& theText,
     const QByteArray aBytes = QByteArray::fromBase64(theText.toLatin1());
     std::istringstream aStream(
         std::string(aBytes.constData(), static_cast<std::size_t>(aBytes.size())));
+    Handle(TDocStd_Application) aReaderApp = new TDocStd_Application();
+    BinDrivers::DefineFormat(aReaderApp);
     Handle(TDocStd_Document) anOcaf;
-    const PCDM_ReaderStatus aStatus = ocafApplication()->Open(aStream, anOcaf);
+    const PCDM_ReaderStatus aStatus = aReaderApp->Open(aStream, anOcaf);
     if (aStatus != PCDM_RS_OK || anOcaf.IsNull())
     {
       return fail(QStringLiteral("OCAF: ошибка загрузки модели, код %1")
@@ -561,18 +833,23 @@ std::unique_ptr<Document> Document::fromOcafBase64(const QString& theText,
       {
         Handle(TDataStd_NamedData) aSketchData;
         anIt.Value().FindAttribute(TDataStd_NamedData::GetID(), aSketchData);
-        const QString aJsonText = namedString(aSketchData, "json");
-        if (aJsonText.isEmpty())
-        {
-          continue;
-        }
-        const QJsonDocument aSketchJson = QJsonDocument::fromJson(aJsonText.toUtf8());
-        if (!aSketchJson.isObject())
-        {
-          continue;
-        }
         QString anError;
-        auto aSketch = Sketch::fromJson(aSketchJson.object(), &anError);
+        std::unique_ptr<Sketch> aSketch;
+        const QString aJsonText = namedString(aSketchData, "json");
+        if (!aJsonText.isEmpty())
+        {
+          // Совместимость с OCAF-моделями предыдущего шага.
+          const QJsonDocument aSketchJson =
+              QJsonDocument::fromJson(aJsonText.toUtf8());
+          if (aSketchJson.isObject())
+          {
+            aSketch = Sketch::fromJson(aSketchJson.object(), &anError);
+          }
+        }
+        else
+        {
+          aSketch = readSketchOcaf(anIt.Value(), &anError);
+        }
         if (!aSketch)
         {
           qCWarning(occadLog) << "OCAF-эскиз не загрузился:" << anError;
@@ -928,7 +1205,7 @@ bool Document::save(const QString& thePath, QString* theError) const
 std::unique_ptr<Document> Document::load(const QString& thePath, QString* theError)
 {
   QFile aFile(thePath);
-  if (!aFile.open(QIODevice::ReadOnly | QIODevice::Text))
+  if (!aFile.open(QIODevice::ReadOnly))
   {
     if (theError)
     {

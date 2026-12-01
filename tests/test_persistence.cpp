@@ -168,6 +168,40 @@ int main()
             "загрузчик не использовал OCAF при пустом JSON-дереве");
       check(aSparseLoaded->sketches().size() == 1,
             "загрузчик потерял эскиз из OCAF");
+    if (!aSparseLoaded->sketches().empty())
+    {
+      const Sketch& aNativeSketch = *aSparseLoaded->sketches().front();
+      check(aNativeSketch.points().size() == 4,
+            "в OCAF-эскизе не 4 точки");
+      check(aNativeSketch.lines().size() == 4,
+            "в OCAF-эскизе не 4 линии");
+      check(!aNativeSketch.constraints().empty(),
+            "в OCAF-эскизе потеряны ограничения");
+    }
+    }
+  }
+
+  // Сырой BinOcaf (.xbf).
+  {
+    const QString anXbfPath =
+        aDirectory.filePath(QStringLiteral("model.xbf"));
+    check(aDocument.saveOcaf(anXbfPath, &anError),
+          "OCAF .xbf не сохранился: " + anError.toStdString());
+    QFile anXbfFile(anXbfPath);
+    check(anXbfFile.open(QIODevice::ReadOnly), ".xbf не открылся");
+    const QByteArray anXbfData = anXbfFile.readAll();
+    check(!anXbfData.isEmpty() && anXbfData.front() != '{',
+          ".xbf записан не как бинарный OCAF");
+
+    std::unique_ptr<Document> anXbfLoaded = Document::load(anXbfPath, &anError);
+    check(anXbfLoaded != nullptr, ".xbf не загрузился: " + anError.toStdString());
+    if (anXbfLoaded)
+    {
+      check(anXbfLoaded->bodies().size() == 2, "в .xbf не два тела");
+      check(anXbfLoaded->sketches().size() == 1, "в .xbf не один эскиз");
+      RebuildContext anXbfContext;
+      check(anXbfLoaded->rebuild(anXbfContext).success,
+            "документ из .xbf не перестроился");
     }
   }
 
