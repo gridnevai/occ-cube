@@ -47,6 +47,7 @@
 #include <Prs3d_LineAspect.hxx>
 #include <Quantity_Color.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -243,11 +244,13 @@ bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
   try
   {
     const QByteArray aUtf8 = theText.toUtf8();
+    const gp_Pnt aTarget =
+        thePlane.Location().Translated(gp_Vec(thePlane.XDirection()) * thePosition.X()
+                                       + gp_Vec(thePlane.YDirection()) * thePosition.Y());
+    const gp_Ax3 aPen(aTarget, thePlane.Direction(), thePlane.XDirection());
     StdPrs_BRepTextBuilder aTextBuilder;
     TopoDS_Shape aShape = aTextBuilder.Perform(
-        aFont, NCollection_String(aUtf8.constData()),
-        gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0),
-               gp_Dir(1.0, 0.0, 0.0)),
+        aFont, NCollection_String(aUtf8.constData()), aPen,
         theCentered ? Graphic3d_HTA_CENTER : Graphic3d_HTA_LEFT,
         Graphic3d_VTA_CENTER);
     if (aShape.IsNull())
@@ -255,49 +258,33 @@ bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
       return false;
     }
 
-    static std::map<std::pair<QString, long long>, TopoDS_Shape> aTextCache;
-    const long long aHeightKey = std::llround(theHeight * 100.0);
-    const auto aCacheKey = std::make_pair(theText, aHeightKey);
-    auto aCached = aTextCache.find(aCacheKey);
-    TopoDS_Shape aScaled;
-    if (aCached != aTextCache.end())
-    {
-      aScaled = aCached->second;
-    }
-    else
-    {
-      gp_Trsf aScale;
-      aScale.SetScale(gp_Pnt(0.0, 0.0, 0.0), theHeight / 10.0);
-      aScaled = BRepBuilderAPI_Transform(aShape, aScale, Standard_True).Shape();
-      if (aScaled.IsNull())
-      {
-        return false;
-      }
-      if (aTextCache.size() > 512)
-      {
-        aTextCache.clear();
-      }
-      aTextCache.emplace(aCacheKey, aScaled);
-    }
-
-    const gp_Pnt aTarget =
-        thePlane.Location().Translated(gp_Vec(thePlane.XDirection()) * thePosition.X()
-                                       + gp_Vec(thePlane.YDirection()) * thePosition.Y());
-    const gp_Ax3 aLocal(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0),
-                        gp_Dir(1.0, 0.0, 0.0));
-    // Камера эскиза смотрит с оси -Y, поэтому текст дополнительно
-    // разворачиваем на 180°, чтобы он читался нормально.
-    const gp_Ax3 aTargetAxes(aTarget, thePlane.Direction(), -thePlane.XDirection());
-    gp_Trsf aPlace;
-    aPlace.SetTransformation(aLocal, aTargetAxes);
-    const TopoDS_Shape aPlaced =
-        BRepBuilderAPI_Transform(aScaled, aPlace, Standard_True).Shape();
-    if (aPlaced.IsNull())
+    gp_Trsf aScale;
+    aScale.SetScale(aTarget, theHeight / 10.0);
+    const TopoDS_Shape aScaled =
+        BRepBuilderAPI_Transform(aShape, aScale, Standard_True).Shape();
+    if (aScaled.IsNull())
     {
       return false;
     }
 
-    theBuilder.Add(theCompound, aPlaced);
+    // Глифы BRep строятся с осью Y, направленной вниз относительно вида
+    // эскиза. Поворачиваем их на 180° вокруг локальной оси X и добавляем
+    // только рёбра — так подписи читаются правильно и не зависят от
+    // ориентации граней.
+    gp_Trsf aFlip;
+    aFlip.SetRotation(gp_Ax1(aTarget, thePlane.XDirection()),
+                      3.14159265358979323846);
+    const TopoDS_Shape aFlipped =
+        BRepBuilderAPI_Transform(aScaled, aFlip, Standard_True).Shape();
+    if (aFlipped.IsNull())
+    {
+      return false;
+    }
+    for (TopExp_Explorer anEdge(aFlipped, TopAbs_EDGE); anEdge.More();
+         anEdge.Next())
+    {
+      theBuilder.Add(theCompound, anEdge.Current());
+    }
     theHasShape = true;
     return true;
   }
@@ -738,6 +725,23 @@ void OcctView::fitAll()
 {
   if (myV3dView.IsNull())
     return;
+
+  // В режиме эскиза вписываем сам эскиз, а не скрытые тела.
+  if (mySketchMode && mySketch)
+  {
+    Bnd_Box aSketchBox;
+    if (!mySketchShape.IsNull())
+    {
+      BRepBndLib::Add(mySketchShape->Shape(), aSketchBox);
+    }
+    if (!aSketchBox.IsVoid())
+    {
+      myV3dView->FitAll(aSketchBox, 0.18, false);
+      myV3dView->ZFitAll();
+      redraw();
+      return;
+    }
+  }
 
   // Вписываем только деталь: сетка и базовые плоскости не должны
   // увеличивать кадр.
