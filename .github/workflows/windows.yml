@@ -31,6 +31,7 @@ jobs:
             mingw-w64-ucrt-x86_64-opencascade
             mingw-w64-ucrt-x86_64-eigen3
             mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-nlohmann-json
             mingw-w64-ucrt-x86_64-vtk
             zip
 
@@ -41,7 +42,8 @@ jobs:
           set -o pipefail
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$(cygpath -m /ucrt64)" 2>&1 | tee configure.log
+            -DCMAKE_PREFIX_PATH="$(cygpath -m /ucrt64)" \
+            -DEigen3_DIR="$(cygpath -m /ucrt64/share/eigen3/cmake)" 2>&1 | tee configure.log
 
       - name: Report configure errors
         if: always() && steps.configure.outcome == 'failure'
