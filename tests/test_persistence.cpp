@@ -101,6 +101,7 @@ int main()
   QJsonParseError aParseError;
   const QJsonDocument aJson = QJsonDocument::fromJson(aRaw, &aParseError);
   check(aJson.isObject(), "сохранённый файл не JSON: " + aParseError.errorString().toStdString());
+  QString anOcafModel;
   if (aJson.isObject())
   {
     const QJsonArray aBodies = aJson.object().value("bodies").toArray();
@@ -109,6 +110,64 @@ int main()
     {
       check(!aValue.toObject().value("brep").toString().isEmpty(),
             "в теле JSON нет BREP-кэша");
+    }
+    anOcafModel = aJson.object().value("ocafModel").toString();
+    check(!anOcafModel.isEmpty(), "в файле нет OCAF-модели документа");
+  }
+
+  // Загрузка напрямую из OCAF-модели: фичи и параметры должны восстановиться.
+  if (!anOcafModel.isEmpty())
+  {
+    std::unique_ptr<Document> anOcafLoaded =
+        Document::fromOcafBase64(anOcafModel, &anError);
+    check(anOcafLoaded != nullptr, "OCAF-модель не загрузилась: "
+                                       + anError.toStdString());
+    if (anOcafLoaded)
+    {
+      check(anOcafLoaded->bodies().size() == 2, "в OCAF не два тела");
+      check(anOcafLoaded->sketches().size() == 1, "в OCAF не один эскиз");
+      const Body* anOcafExtrude = anOcafLoaded->body(anExtrudeBody.id());
+      check(anOcafExtrude != nullptr, "в OCAF нет выдавленного тела");
+      if (anOcafExtrude && !anOcafExtrude->features().empty())
+      {
+        const Feature& aFeature = *anOcafExtrude->features().front();
+        check(aFeature.typeId() == ExtrudeFeature::kTypeId,
+              "в OCAF потерян тип выдавливания");
+        check(isNear(aFeature.parameters().number("distance", 0.0), 15.0, 1.0e-9),
+              "в OCAF потеряна глубина выдавливания");
+      }
+      RebuildContext anOcafContext;
+      check(anOcafLoaded->rebuild(anOcafContext).success,
+            "документ из OCAF не перестроился");
+      if (anOcafExtrude)
+      {
+        check(isNear(volume(anOcafExtrude->shape()), 12000.0, 1.0e-6),
+              "объём тела из OCAF не 12000");
+      }
+    }
+  }
+
+  // Даже если JSON-часть потеряет тела, загрузчик должен взять OCAF-модель.
+  if (aJson.isObject() && !anOcafModel.isEmpty())
+  {
+    QJsonObject aSparse = aJson.object();
+    aSparse["bodies"] = QJsonArray();
+    aSparse["sketches"] = QJsonArray();
+    const QString aSparsePath =
+        aDirectory.filePath(QStringLiteral("sparse.occcad"));
+    QFile aSparseFile(aSparsePath);
+    check(aSparseFile.open(QIODevice::WriteOnly | QIODevice::Text),
+          "sparse-файл не создан");
+    aSparseFile.write(QJsonDocument(aSparse).toJson(QJsonDocument::Indented));
+    aSparseFile.close();
+    std::unique_ptr<Document> aSparseLoaded = Document::load(aSparsePath, &anError);
+    check(aSparseLoaded != nullptr, "sparse OCAF-документ не загрузился");
+    if (aSparseLoaded)
+    {
+      check(aSparseLoaded->bodies().size() == 2,
+            "загрузчик не использовал OCAF при пустом JSON-дереве");
+      check(aSparseLoaded->sketches().size() == 1,
+            "загрузчик потерял эскиз из OCAF");
     }
   }
 

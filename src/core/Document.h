@@ -57,6 +57,12 @@ public:
 
   RebuildResult rebuild(RebuildContext& theContext);
 
+  //! Сериализовать модель документа в OCAF-документ (BinOcaf, base64).
+  QString toOcafBase64(QString* theError = nullptr) const;
+  //! Восстановить документ из OCAF-модели.
+  static std::unique_ptr<Document> fromOcafBase64(const QString& theText,
+                                                  QString* theError = nullptr);
+
   QJsonObject toJson() const;
   static std::unique_ptr<Document> fromJson(const QJsonObject& theJson,
                                             QString* theError = nullptr);

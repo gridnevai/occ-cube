@@ -8,16 +8,29 @@
 
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QSaveFile>
 #include <QString>
 
+#include <BinDrivers.hxx>
+#include <PCDM_ReaderStatus.hxx>
+#include <PCDM_StoreStatus.hxx>
+#include <TColStd_DataMapIteratorOfDataMapOfStringInteger.hxx>
+#include <TDataStd_DataMapIteratorOfDataMapOfStringReal.hxx>
+#include <TDataStd_DataMapIteratorOfDataMapOfStringString.hxx>
+#include <TDataStd_NamedData.hxx>
+#include <TDataStd_Name.hxx>
+#include <TDF_ChildIterator.hxx>
+#include <TDocStd_Application.hxx>
+#include <TCollection_ExtendedString.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
 #include <exception>
+#include <sstream>
 
 namespace occad
 {
@@ -26,6 +39,138 @@ namespace
 QString toString(const std::string& theText)
 {
   return QString::fromStdString(theText);
+}
+
+Handle(TDocStd_Application) ocafApplication()
+{
+  static Handle(TDocStd_Application) anApplication = []()
+  {
+    Handle(TDocStd_Application) anApp = new TDocStd_Application();
+    BinDrivers::DefineFormat(anApp);
+    return anApp;
+  }();
+  return anApplication;
+}
+
+TCollection_ExtendedString toExtended(const std::string& theText)
+{
+  const QString aText = QString::fromStdString(theText);
+  return TCollection_ExtendedString(aText.toUtf8().constData(), Standard_True);
+}
+
+QString fromExtended(const TCollection_ExtendedString& theText)
+{
+  return QString::fromUtf16(reinterpret_cast<const char16_t*>(theText.ToExtString()));
+}
+
+TDF_Label childByName(const TDF_Label& theParent, const char* theName)
+{
+  for (TDF_ChildIterator anIt(theParent); anIt.More(); anIt.Next())
+  {
+    Handle(TDataStd_Name) aName;
+    if (anIt.Value().FindAttribute(TDataStd_Name::GetID(), aName) && !aName.IsNull()
+        && fromExtended(aName->Get()) == QString::fromLatin1(theName))
+    {
+      return anIt.Value();
+    }
+  }
+  return {};
+}
+
+QString labelName(const TDF_Label& theLabel)
+{
+  Handle(TDataStd_Name) aName;
+  if (theLabel.FindAttribute(TDataStd_Name::GetID(), aName) && !aName.IsNull())
+  {
+    return fromExtended(aName->Get());
+  }
+  return {};
+}
+
+QString namedString(const Handle(TDataStd_NamedData)& theData, const char* theKey)
+{
+  if (theData.IsNull())
+  {
+    return {};
+  }
+  const TCollection_ExtendedString aKey = toExtended(theKey);
+  return theData->HasString(aKey) ? fromExtended(theData->GetString(aKey)) : QString();
+}
+
+double namedReal(const Handle(TDataStd_NamedData)& theData, const char* theKey,
+                 double theDefault = 0.0)
+{
+  if (theData.IsNull())
+  {
+    return theDefault;
+  }
+  const TCollection_ExtendedString aKey = toExtended(theKey);
+  return theData->HasReal(aKey) ? theData->GetReal(aKey) : theDefault;
+}
+
+Standard_Integer namedInteger(const Handle(TDataStd_NamedData)& theData, const char* theKey,
+                              Standard_Integer theDefault = 0)
+{
+  if (theData.IsNull())
+  {
+    return theDefault;
+  }
+  const TCollection_ExtendedString aKey = toExtended(theKey);
+  return theData->HasInteger(aKey) ? theData->GetInteger(aKey) : theDefault;
+}
+
+void setFeatureParameters(const Handle(TDataStd_NamedData)& theData,
+                          const Parameters& theParameters)
+{
+  for (const auto& [aKey, aValue] : theParameters.values())
+  {
+    const TCollection_ExtendedString aName = toExtended(aKey);
+    if (const auto* aDouble = std::get_if<double>(&aValue))
+    {
+      theData->SetReal(aName, *aDouble);
+    }
+    else if (const auto* anInt = std::get_if<int>(&aValue))
+    {
+      theData->SetInteger(aName, *anInt);
+    }
+    else if (const auto* aBool = std::get_if<bool>(&aValue))
+    {
+      theData->SetInteger(aName, *aBool ? 1 : 0);
+    }
+    else if (const auto* aString = std::get_if<std::string>(&aValue))
+    {
+      theData->SetString(aName, toExtended(*aString));
+    }
+  }
+}
+
+Parameters readFeatureParameters(const Handle(TDataStd_NamedData)& theData)
+{
+  Parameters aParameters;
+  if (theData.IsNull())
+  {
+    return aParameters;
+  }
+  for (TDataStd_DataMapIteratorOfDataMapOfStringReal anIt(theData->GetRealsContainer());
+       anIt.More(); anIt.Next())
+  {
+    aParameters.set(fromExtended(anIt.Key()).toStdString(), anIt.Value());
+  }
+  for (TColStd_DataMapIteratorOfDataMapOfStringInteger anIt(
+           theData->GetIntegersContainer());
+       anIt.More(); anIt.Next())
+  {
+    aParameters.set(fromExtended(anIt.Key()).toStdString(),
+                    static_cast<int>(anIt.Value()));
+  }
+  for (TDataStd_DataMapIteratorOfDataMapOfStringString anIt(
+           theData->GetStringsContainer());
+       anIt.More(); anIt.Next())
+  {
+    aParameters.set(fromExtended(anIt.Key()).toStdString(),
+                    fromExtended(anIt.Value()).toStdString());
+  }
+  return aParameters;
 }
 
 } // namespace
@@ -130,6 +275,324 @@ std::size_t Document::featureCount() const
 Id Document::nextId()
 {
   return myNextId++;
+}
+
+QString Document::toOcafBase64(QString* theError) const
+{
+  try
+  {
+    Handle(TDocStd_Document) anOcaf;
+    ocafApplication()->NewDocument(TCollection_ExtendedString("BinOcaf"), anOcaf);
+    if (anOcaf.IsNull())
+    {
+      if (theError)
+      {
+        *theError = QStringLiteral("OCAF: не удалось создать документ");
+      }
+      return {};
+    }
+
+    const TDF_Label aRoot = anOcaf->Main().NewChild();
+    TDataStd_Name::Set(aRoot, toExtended("Model"));
+    Handle(TDataStd_NamedData) aRootData = TDataStd_NamedData::Set(aRoot);
+    aRootData->SetString(toExtended("name"), toExtended(myName));
+    aRootData->SetReal(toExtended("nextId"), static_cast<double>(myNextId));
+    const QString anOcafLinks = myOcafLinks.toBase64();
+    if (!anOcafLinks.isEmpty())
+    {
+      aRootData->SetString(toExtended("ocafLinks"), toExtended(anOcafLinks.toStdString()));
+    }
+
+    const TDF_Label aBodiesLabel = aRoot.NewChild();
+    TDataStd_Name::Set(aBodiesLabel, toExtended("Bodies"));
+    for (const auto& aBody : myBodies)
+    {
+      const TDF_Label aBodyLabel = aBodiesLabel.NewChild();
+      TDataStd_Name::Set(aBodyLabel, toExtended(aBody->name()));
+      Handle(TDataStd_NamedData) aBodyData = TDataStd_NamedData::Set(aBodyLabel);
+      aBodyData->SetReal(toExtended("id"), static_cast<double>(aBody->id()));
+      aBodyData->SetInteger(toExtended("visible"), aBody->isVisible() ? 1 : 0);
+      aBodyData->SetInteger(toExtended("hasColor"), aBody->hasColor() ? 1 : 0);
+      if (aBody->hasColor())
+      {
+        aBodyData->SetReal(toExtended("colorR"), aBody->colorRed());
+        aBodyData->SetReal(toExtended("colorG"), aBody->colorGreen());
+        aBodyData->SetReal(toExtended("colorB"), aBody->colorBlue());
+      }
+      QStringList aLayerList;
+      for (const std::string& aLayer : aBody->layers())
+      {
+        aLayerList.append(QString::fromStdString(aLayer));
+      }
+      if (!aLayerList.isEmpty())
+      {
+        aBodyData->SetString(toExtended("layers"),
+                             toExtended(aLayerList.join(QStringLiteral(";")).toStdString()));
+      }
+
+      const TopoDS_Shape& aNamedShape =
+          aBody->shape().IsNull() ? aBody->cachedShape() : aBody->shape();
+      const QJsonArray aNames = topoNamesToJson(aBody->topoNames(), aNamedShape);
+      if (!aNames.isEmpty())
+      {
+        aBodyData->SetString(
+            toExtended("topoNames"),
+            toExtended(QString::fromUtf8(QJsonDocument(aNames).toJson(QJsonDocument::Compact))
+                           .toStdString()));
+      }
+      if (!aNamedShape.IsNull())
+      {
+        aBodyData->SetString(toExtended("brep"),
+                             toExtended(shapeToBase64(aNamedShape).toStdString()));
+      }
+      const QString anOcaf = aBody->ocafBase64();
+      if (!anOcaf.isEmpty())
+      {
+        aBodyData->SetString(toExtended("ocaf"), toExtended(anOcaf.toStdString()));
+      }
+
+      const TDF_Label aFeaturesLabel = aBodyLabel.NewChild();
+      TDataStd_Name::Set(aFeaturesLabel, toExtended("Features"));
+      for (const auto& aFeature : aBody->features())
+      {
+        const TDF_Label aFeatureLabel = aFeaturesLabel.NewChild();
+        TDataStd_Name::Set(aFeatureLabel, toExtended(aFeature->name()));
+        Handle(TDataStd_NamedData) aFeatureData = TDataStd_NamedData::Set(aFeatureLabel);
+        aFeatureData->SetReal(toExtended("id"), static_cast<double>(aFeature->id()));
+        aFeatureData->SetString(toExtended("type"), toExtended(aFeature->typeId()));
+        aFeatureData->SetInteger(toExtended("suppressed"),
+                                 aFeature->isSuppressed() ? 1 : 0);
+        const TDF_Label aParametersLabel = aFeatureLabel.NewChild();
+        TDataStd_Name::Set(aParametersLabel, toExtended("Parameters"));
+        Handle(TDataStd_NamedData) aParametersData =
+            TDataStd_NamedData::Set(aParametersLabel);
+        setFeatureParameters(aParametersData, aFeature->parameters());
+      }
+    }
+
+    const TDF_Label aSketchesLabel = aRoot.NewChild();
+    TDataStd_Name::Set(aSketchesLabel, toExtended("Sketches"));
+    for (const auto& aSketch : mySketches)
+    {
+      const TDF_Label aSketchLabel = aSketchesLabel.NewChild();
+      TDataStd_Name::Set(aSketchLabel, toExtended("Sketch"));
+      Handle(TDataStd_NamedData) aSketchData = TDataStd_NamedData::Set(aSketchLabel);
+      aSketchData->SetReal(toExtended("id"), static_cast<double>(aSketch->id()));
+      aSketchData->SetString(toExtended("name"), toExtended(aSketch->name()));
+      aSketchData->SetString(
+          toExtended("json"),
+          toExtended(QString::fromUtf8(
+                         QJsonDocument(aSketch->toJson()).toJson(QJsonDocument::Compact))
+                         .toStdString()));
+    }
+
+    std::ostringstream aStream;
+    const PCDM_StoreStatus aStatus = ocafApplication()->SaveAs(anOcaf, aStream);
+    if (aStatus != PCDM_SS_OK)
+    {
+      if (theError)
+      {
+        *theError = QStringLiteral("OCAF: ошибка сохранения модели, код %1")
+                        .arg(static_cast<int>(aStatus));
+      }
+      return {};
+    }
+    const std::string aData = aStream.str();
+    return QString::fromLatin1(
+        QByteArray(aData.data(), static_cast<int>(aData.size())).toBase64());
+  }
+  catch (const Standard_Failure& theFailure)
+  {
+    if (theError)
+    {
+      *theError = QString::fromUtf8(theFailure.GetMessageString());
+    }
+    return {};
+  }
+}
+
+std::unique_ptr<Document> Document::fromOcafBase64(const QString& theText,
+                                                   QString* theError)
+{
+  const auto fail = [theError](const QString& theMessage) -> std::unique_ptr<Document>
+  {
+    if (theError)
+    {
+      *theError = theMessage;
+    }
+    qCWarning(occadLog) << theMessage;
+    return nullptr;
+  };
+
+  if (theText.isEmpty())
+  {
+    return fail("Пустой OCAF-документ");
+  }
+
+  try
+  {
+    const QByteArray aBytes = QByteArray::fromBase64(theText.toLatin1());
+    std::istringstream aStream(
+        std::string(aBytes.constData(), static_cast<std::size_t>(aBytes.size())));
+    Handle(TDocStd_Document) anOcaf;
+    const PCDM_ReaderStatus aStatus = ocafApplication()->Open(aStream, anOcaf);
+    if (aStatus != PCDM_RS_OK || anOcaf.IsNull())
+    {
+      return fail(QStringLiteral("OCAF: ошибка загрузки модели, код %1")
+                      .arg(static_cast<int>(aStatus)));
+    }
+
+    const TDF_Label aRoot = childByName(anOcaf->Main(), "Model");
+    if (aRoot.IsNull())
+    {
+      return fail("OCAF: в документе нет модели");
+    }
+    Handle(TDataStd_NamedData) aRootData;
+    aRoot.FindAttribute(TDataStd_NamedData::GetID(), aRootData);
+    auto aDocument = std::make_unique<Document>(
+        namedString(aRootData, "name").toStdString());
+    aDocument->myNextId = static_cast<Id>(namedReal(aRootData, "nextId", 1.0));
+    const QString anOcafLinks = namedString(aRootData, "ocafLinks");
+    if (!anOcafLinks.isEmpty())
+    {
+      aDocument->myOcafLinks.fromBase64(anOcafLinks);
+    }
+
+    Id aMaxId = 0;
+    const TDF_Label aBodiesLabel = childByName(aRoot, "Bodies");
+    if (!aBodiesLabel.IsNull())
+    {
+      for (TDF_ChildIterator anIt(aBodiesLabel); anIt.More(); anIt.Next())
+      {
+        const TDF_Label aBodyLabel = anIt.Value();
+        Handle(TDataStd_NamedData) aBodyData;
+        aBodyLabel.FindAttribute(TDataStd_NamedData::GetID(), aBodyData);
+        const Id aBodyId = static_cast<Id>(namedReal(aBodyData, "id", 0.0));
+        if (aBodyId == InvalidId)
+        {
+          continue;
+        }
+        auto aBody = std::make_unique<Body>(
+            aBodyId, namedString(aBodyData, "name").toStdString());
+        aBody->setVisible(namedInteger(aBodyData, "visible", 1) != 0);
+        if (namedInteger(aBodyData, "hasColor", 0) != 0)
+        {
+          aBody->setColor(namedReal(aBodyData, "colorR", 0.35),
+                          namedReal(aBodyData, "colorG", 0.58),
+                          namedReal(aBodyData, "colorB", 0.86));
+        }
+        const QString anEncodedLayers = namedString(aBodyData, "layers");
+        if (!anEncodedLayers.isEmpty())
+        {
+          std::vector<std::string> aLayers;
+          for (const QString& aLayer : anEncodedLayers.split(QLatin1Char(';'),
+                                                             Qt::SkipEmptyParts))
+          {
+            aLayers.push_back(aLayer.toStdString());
+          }
+          aBody->setLayers(std::move(aLayers));
+        }
+
+        const QString aBrep = namedString(aBodyData, "brep");
+        const TopoDS_Shape aCached =
+            aBrep.isEmpty() ? TopoDS_Shape() : shapeFromBase64(aBrep);
+        if (!aCached.IsNull())
+        {
+          aBody->setCachedShape(aCached);
+          const QString aTopoNames = namedString(aBodyData, "topoNames");
+          if (!aTopoNames.isEmpty())
+          {
+            const QJsonDocument aNamesDoc =
+                QJsonDocument::fromJson(aTopoNames.toUtf8());
+            aBody->restoreTopoNames(aNamesDoc.array(), aCached);
+          }
+        }
+        const QString anOcafBody = namedString(aBodyData, "ocaf");
+        if (!anOcafBody.isEmpty())
+        {
+          aBody->restoreOcaf(anOcafBody);
+        }
+
+        const TDF_Label aFeaturesLabel = childByName(aBodyLabel, "Features");
+        if (!aFeaturesLabel.IsNull())
+        {
+          for (TDF_ChildIterator aFeatureIt(aFeaturesLabel); aFeatureIt.More();
+               aFeatureIt.Next())
+          {
+            const TDF_Label aFeatureLabel = aFeatureIt.Value();
+            Handle(TDataStd_NamedData) aFeatureData;
+            aFeatureLabel.FindAttribute(TDataStd_NamedData::GetID(), aFeatureData);
+            const Id aFeatureId =
+                static_cast<Id>(namedReal(aFeatureData, "id", 0.0));
+            const std::string aType = namedString(aFeatureData, "type").toStdString();
+            auto aFeature =
+                FeatureRegistry::instance().create(aType, aFeatureId);
+            if (!aFeature)
+            {
+              continue;
+            }
+            aFeature->setName(namedString(aFeatureData, "name").toStdString());
+            if (aFeature->name().empty())
+            {
+              aFeature->setName(labelName(aFeatureLabel).toStdString());
+            }
+            aFeature->setSuppressed(namedInteger(aFeatureData, "suppressed", 0) != 0);
+            const TDF_Label aParametersLabel = childByName(aFeatureLabel, "Parameters");
+            if (!aParametersLabel.IsNull())
+            {
+              Handle(TDataStd_NamedData) aParametersData;
+              aParametersLabel.FindAttribute(TDataStd_NamedData::GetID(), aParametersData);
+              aFeature->parameters() = readFeatureParameters(aParametersData);
+            }
+            aMaxId = std::max(aMaxId, aFeatureId);
+            aBody->addFeature(std::move(aFeature));
+          }
+        }
+
+        aMaxId = std::max(aMaxId, aBodyId);
+        aDocument->myBodies.push_back(std::move(aBody));
+      }
+    }
+
+    const TDF_Label aSketchesLabel = childByName(aRoot, "Sketches");
+    if (!aSketchesLabel.IsNull())
+    {
+      for (TDF_ChildIterator anIt(aSketchesLabel); anIt.More(); anIt.Next())
+      {
+        Handle(TDataStd_NamedData) aSketchData;
+        anIt.Value().FindAttribute(TDataStd_NamedData::GetID(), aSketchData);
+        const QString aJsonText = namedString(aSketchData, "json");
+        if (aJsonText.isEmpty())
+        {
+          continue;
+        }
+        const QJsonDocument aSketchJson = QJsonDocument::fromJson(aJsonText.toUtf8());
+        if (!aSketchJson.isObject())
+        {
+          continue;
+        }
+        QString anError;
+        auto aSketch = Sketch::fromJson(aSketchJson.object(), &anError);
+        if (!aSketch)
+        {
+          qCWarning(occadLog) << "OCAF-эскиз не загрузился:" << anError;
+          continue;
+        }
+        aMaxId = std::max(aMaxId, aSketch->id());
+        aDocument->mySketches.push_back(std::move(aSketch));
+      }
+    }
+
+    if (aDocument->myNextId <= aMaxId)
+    {
+      aDocument->myNextId = aMaxId + 1;
+    }
+    return aDocument;
+  }
+  catch (const Standard_Failure& theFailure)
+  {
+    return fail(QString::fromUtf8(theFailure.GetMessageString()));
+  }
 }
 
 bool Document::updateBoundSketchPlanes()
@@ -416,6 +879,17 @@ bool Document::save(const QString& thePath, QString* theError) const
   }
   aJson["bodies"] = aBodies;
 
+  QString anOcafError;
+  const QString anOcafModel = toOcafBase64(&anOcafError);
+  if (!anOcafModel.isEmpty())
+  {
+    aJson["ocafModel"] = anOcafModel;
+  }
+  else if (!anOcafError.isEmpty())
+  {
+    qCWarning(occadLog) << "OCAF-модель не сохранилась:" << anOcafError;
+  }
+
   QSaveFile aFile(thePath);
   if (!aFile.open(QIODevice::WriteOnly | QIODevice::Text))
   {
@@ -468,13 +942,37 @@ std::unique_ptr<Document> Document::load(const QString& thePath, QString* theErr
   const QJsonDocument aJson = QJsonDocument::fromJson(aData, &aParseError);
   if (aJson.isNull() || !aJson.isObject())
   {
+    // Попробовать открыть файл как сырой BinOcaf.
+    const QString anOcafText = QString::fromLatin1(aData.toBase64());
+    QString anOcafError;
+    std::unique_ptr<Document> anOcafDocument =
+        fromOcafBase64(anOcafText, &anOcafError);
+    if (anOcafDocument)
+    {
+      return anOcafDocument;
+    }
     if (theError)
     {
       *theError = QStringLiteral("Некорректный JSON: %1").arg(aParseError.errorString());
     }
     return nullptr;
   }
-  return fromJson(aJson.object(), theError);
+
+  const QJsonObject anObject = aJson.object();
+  const QString anOcafModel = anObject.value("ocafModel").toString();
+  if (!anOcafModel.isEmpty())
+  {
+    QString anOcafError;
+    std::unique_ptr<Document> anOcafDocument =
+        fromOcafBase64(anOcafModel, &anOcafError);
+    if (anOcafDocument)
+    {
+      return anOcafDocument;
+    }
+    qCWarning(occadLog) << "OCAF-модель не загрузилась, используется JSON:"
+                        << anOcafError;
+  }
+  return fromJson(anObject, theError);
 }
 
 } // namespace occad
