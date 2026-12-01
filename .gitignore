@@ -1,0 +1,31 @@
+# Build artifacts
+build/
+build-*/
+dist/
+out/
+cmake-build-*/
+
+# CMake/IDE
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+compile_commands.json
+*.user
+*.user.*
+
+# Qt
+*.qm
+.qmake.stash
+
+# Runtime files
+*.occcad
+*.log
+*.tmp
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
