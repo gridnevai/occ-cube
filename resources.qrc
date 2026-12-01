@@ -30,6 +30,7 @@
     <file alias="polyline.svg">resources/icons/polyline.svg</file>
     <file alias="rebuild.svg">resources/icons/rebuild.svg</file>
     <file alias="rectangle.svg">resources/icons/rectangle.svg</file>
+    <file alias="redo.svg">resources/icons/redo.svg</file>
     <file alias="rename.svg">resources/icons/rename.svg</file>
     <file alias="right.svg">resources/icons/right.svg</file>
     <file alias="save.svg">resources/icons/save.svg</file>
@@ -44,6 +45,7 @@
     <file alias="stl.svg">resources/icons/stl.svg</file>
     <file alias="top.svg">resources/icons/top.svg</file>
     <file alias="trihedron.svg">resources/icons/trihedron.svg</file>
+    <file alias="undo.svg">resources/icons/undo.svg</file>
     <file alias="vertical.svg">resources/icons/vertical.svg</file>
     <file alias="wireframe.svg">resources/icons/wireframe.svg</file>
   </qresource>

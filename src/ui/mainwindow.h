@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 
+#include "core/OcafUndo.h"
 #include "core/Types.h"
 
 #include <TopoDS_Shape.hxx>
@@ -53,6 +54,10 @@ private:
   void createMenus();
   void createSketchToolBar();
   void rebuildDocument();
+  void undo();
+  void redo();
+  void beginUndoStep(const QString& theLabel);
+  void updateUndoActions();
   void refreshTree();
   void showTreeContextMenu(const QPoint& thePos);
   void updateProperties();
@@ -107,6 +112,9 @@ private:
   QLabel* myHintLabel = nullptr;
   QToolBar* mySketchBar = nullptr;
   QActionGroup* mySketchTools = nullptr;
+  QAction* myUndoAction = nullptr;
+  QAction* myRedoAction = nullptr;
+  occad::OcafUndo myUndo;
 };
 
 #endif // OCCAD_MAINWINDOW_H

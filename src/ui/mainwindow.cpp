@@ -145,6 +145,7 @@ MainWindow::~MainWindow() = default;
 void MainWindow::createDocument()
 {
   myDocument = std::make_unique<occad::Document>("Куб");
+  myUndo.reset();
 
   occad::Body& aBody = myDocument->addBody("Деталь 1");
   auto aBox = occad::FeatureRegistry::instance().create(occad::BoxFeature::kTypeId,
@@ -229,6 +230,13 @@ void MainWindow::createToolBar()
                                       &MainWindow::rebuildDocument);
   aRebuild->setShortcut(QKeySequence(Qt::Key_F5));
   aRebuild->setToolTip(tr("Перестроить документ (F5)"));
+
+  myUndoAction = aBar->addAction(actionIcon("undo"), tr("Отменить"), this,
+                                 &MainWindow::undo);
+  myUndoAction->setShortcut(QKeySequence::Undo);
+  myRedoAction = aBar->addAction(actionIcon("redo"), tr("Повторить"), this,
+                                 &MainWindow::redo);
+  myRedoAction->setShortcut(QKeySequence::Redo);
 
   QAction* aSketch = aBar->addAction(actionIcon("sketch"), tr("Эскиз"), this,
                                      &MainWindow::startSketch);
@@ -370,6 +378,16 @@ void MainWindow::createMenus()
   aFileMenu->addSeparator();
   aFileMenu->addAction(actionIcon("exit"), tr("Выход"), this, &QWidget::close);
 
+  QMenu* anEditMenu = menuBar()->addMenu(tr("Правка"));
+  if (myUndoAction)
+  {
+    anEditMenu->addAction(myUndoAction);
+  }
+  if (myRedoAction)
+  {
+    anEditMenu->addAction(myRedoAction);
+  }
+
   QMenu* aOperationsMenu = menuBar()->addMenu(tr("Операции"));
   aOperationsMenu->addAction(actionIcon("sketch"), tr("Эскиз…"), this,
                              &MainWindow::startSketch);
@@ -506,6 +524,7 @@ void MainWindow::startSketch()
     aSketchPlane = sketchPlaneFromIndex(anIndex);
   }
 
+  beginUndoStep(tr("Создание эскиза"));
   const int aNumber = static_cast<int>(myDocument->sketches().size()) + 1;
   occad::Sketch& aSketch = myDocument->addSketch(
       QStringLiteral("Эскиз %1").arg(aNumber).toStdString(), aSketchPlane);
@@ -525,6 +544,7 @@ void MainWindow::startSketch()
   }
   refreshTree();
   updateSketchStatus();
+  updateUndoActions();
   if (isFacePlane)
   {
     statusBar()->showMessage(tr("Эскиз построен на выбранной грани"), 4000);
@@ -547,6 +567,7 @@ void MainWindow::finishSketch()
   myHintLabel->setText(
       tr("ЛКМ — вращение, СКМ — панорама, ПКМ / колесо — масштаб"));
   rebuildDocument();
+  updateUndoActions();
   statusBar()->showMessage(tr("Эскиз завершён"), 4000);
 }
 
@@ -717,6 +738,7 @@ void MainWindow::booleanOperation()
   occad::Body& aBodyA = *myDocument->bodies()[static_cast<std::size_t>(anIndexA)];
   occad::Body& aBodyB = *myDocument->bodies()[static_cast<std::size_t>(anIndexB)];
 
+  beginUndoStep(tr("Булева операция"));
   const int aBodyNumber = static_cast<int>(myDocument->bodies().size()) + 1;
   occad::Body& aResult = myDocument->addBody(
       QStringLiteral("Результат %1").arg(aBodyNumber).toStdString());
@@ -796,6 +818,7 @@ void MainWindow::patternOperation()
   aFeature->parameters().set("centerZ", anOptions.centerZ);
   aFeature->setName(anOptions.mode == "circular" ? "Круговой массив"
                                                  : "Линейный массив");
+  beginUndoStep(tr("Массив"));
   aBody->addFeature(std::move(aFeature));
   aBody->setVisible(true);
 
@@ -899,6 +922,7 @@ void MainWindow::addFillet(bool theChamfer)
                                                    anEdges));
   }
   aFeature->setName(theChamfer ? "Фаска" : "Скругление");
+  beginUndoStep(theChamfer ? tr("Фаска") : tr("Скругление"));
   aBody.addFeature(std::move(aFeature));
   aBody.setVisible(true);
 
@@ -932,6 +956,7 @@ void MainWindow::toggleBodyVisibility()
     aBody = myDocument->bodies()[static_cast<std::size_t>(anIndex)].get();
   }
 
+  beginUndoStep(tr("Видимость тела"));
   aBody->setVisible(!aBody->isVisible());
   rebuildDocument();
   statusBar()->showMessage(
@@ -1136,6 +1161,7 @@ void MainWindow::editTreeItem(QTreeWidgetItem* theItem, int theColumn)
         return;
       }
       const ExtrudeEditDialog::Result anOptions = aDialog.result();
+      beginUndoStep(tr("Изменение выдавливания"));
       anExtrude->parameters().set("sketchId", static_cast<double>(anOptions.sketchId));
       anExtrude->parameters().set("profile", anOptions.profileKey);
       anExtrude->parameters().set("distance", anOptions.distance);
@@ -1152,6 +1178,7 @@ void MainWindow::editTreeItem(QTreeWidgetItem* theItem, int theColumn)
       {
         return;
       }
+      beginUndoStep(tr("Изменение операции"));
       aFeature->parameters() = aDialog.parameters();
       rebuildDocument();
       return;
@@ -1177,6 +1204,7 @@ void MainWindow::editTreeItem(QTreeWidgetItem* theItem, int theColumn)
   {
     finishSketch();
   }
+  beginUndoStep(tr("Редактирование эскиза"));
   myView->enterSketchMode(aSketch);
   if (mySketchBar)
   {
@@ -1190,6 +1218,7 @@ void MainWindow::editTreeItem(QTreeWidgetItem* theItem, int theColumn)
       tr("ЛКМ — рисование / перетаскивание, СКМ — панорама, колесо — масштаб"));
   refreshTree();
   updateSketchStatus();
+  updateUndoActions();
 }
 
 void MainWindow::openDocument()
@@ -1239,6 +1268,7 @@ bool MainWindow::loadDocumentFile(const QString& thePath)
   }
 
   myDocument = std::move(aLoaded);
+  myUndo.reset();
   myFilePath = thePath;
   updateWindowTitle();
   rebuildDocument();
@@ -1395,6 +1425,7 @@ void MainWindow::importFile()
     return;
   }
 
+  beginUndoStep(tr("Импорт"));
   for (const occad::ImportedShapeInfo& anInfo : aInfos)
   {
     if (!anInfo.shape.IsNull())
@@ -1714,11 +1745,86 @@ void MainWindow::rebuildDocument()
   refreshTree();
   updateProperties();
 
+  updateUndoActions();
   statusBar()->showMessage(
       tr("Документ «%1» • тел: %2 • операций: %3")
           .arg(QString::fromStdString(myDocument->name()))
           .arg(static_cast<int>(myDocument->bodies().size()))
           .arg(static_cast<int>(myDocument->featureCount())));
+}
+
+void MainWindow::beginUndoStep(const QString& theLabel)
+{
+  if (myDocument)
+  {
+    myUndo.push(*myDocument, theLabel);
+    updateUndoActions();
+  }
+}
+
+void MainWindow::undo()
+{
+  if (!myDocument)
+  {
+    return;
+  }
+  if (myView->isSketchMode())
+  {
+    statusBar()->showMessage(tr("Сначала завершите эскиз"), 4000);
+    return;
+  }
+  QString aLabel;
+  QString anError;
+  std::unique_ptr<occad::Document> aDocument =
+      myUndo.undo(*myDocument, &aLabel, &anError);
+  if (!aDocument)
+  {
+    statusBar()->showMessage(anError.isEmpty() ? tr("Нечего отменять") : anError, 4000);
+    return;
+  }
+  myDocument = std::move(aDocument);
+  rebuildDocument();
+  statusBar()->showMessage(tr("Отменено: %1").arg(aLabel), 5000);
+}
+
+void MainWindow::redo()
+{
+  if (!myDocument)
+  {
+    return;
+  }
+  if (myView->isSketchMode())
+  {
+    statusBar()->showMessage(tr("Сначала завершите эскиз"), 4000);
+    return;
+  }
+  QString aLabel;
+  QString anError;
+  std::unique_ptr<occad::Document> aDocument =
+      myUndo.redo(*myDocument, &aLabel, &anError);
+  if (!aDocument)
+  {
+    statusBar()->showMessage(anError.isEmpty() ? tr("Нечего повторять") : anError, 4000);
+    return;
+  }
+  myDocument = std::move(aDocument);
+  rebuildDocument();
+  statusBar()->showMessage(tr("Повторено: %1").arg(aLabel), 5000);
+}
+
+void MainWindow::updateUndoActions()
+{
+  if (!myUndoAction || !myRedoAction)
+  {
+    return;
+  }
+  const bool isEnabled = myDocument && !myView->isSketchMode();
+  myUndoAction->setEnabled(isEnabled && myUndo.canUndo());
+  myRedoAction->setEnabled(isEnabled && myUndo.canRedo());
+  myUndoAction->setText(
+      myUndo.canUndo() ? tr("Отменить: %1").arg(myUndo.undoLabel()) : tr("Отменить"));
+  myRedoAction->setText(
+      myUndo.canRedo() ? tr("Повторить: %1").arg(myUndo.redoLabel()) : tr("Повторить"));
 }
 
 void MainWindow::refreshTree()
@@ -1944,11 +2050,13 @@ void MainWindow::showTreeContextMenu(const QPoint& thePos)
   }
   else if (aChosen == aToggleFeature && aFeature)
   {
+    beginUndoStep(tr("Подавление операции"));
     aFeature->setSuppressed(!aFeature->isSuppressed());
     rebuildDocument();
   }
   else if (aChosen == aToggleBody && aBody)
   {
+    beginUndoStep(tr("Видимость тела"));
     aBody->setVisible(!aBody->isVisible());
     rebuildDocument();
   }
@@ -1967,6 +2075,7 @@ void MainWindow::showTreeContextMenu(const QPoint& thePos)
         &isOk);
     if (isOk && !aName.trimmed().isEmpty())
     {
+      beginUndoStep(tr("Переименование"));
       if (aFeature)
       {
         aFeature->setName(aName.trimmed().toStdString());

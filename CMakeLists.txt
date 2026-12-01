@@ -94,6 +94,8 @@ add_library(occcad_core STATIC
     src/core/OcafHistory.cpp
     src/core/OcafLinks.h
     src/core/OcafLinks.cpp
+    src/core/OcafUndo.h
+    src/core/OcafUndo.cpp
     src/core/Measure.h
     src/core/Measure.cpp
     src/core/features/BoxFeature.h
@@ -336,3 +338,10 @@ add_executable(occcad_ocaf_sketch_tests
 target_link_libraries(occcad_ocaf_sketch_tests PRIVATE occcad_core)
 
 add_test(NAME occcad_ocaf_sketch_tests COMMAND occcad_ocaf_sketch_tests)
+
+add_executable(occcad_ocaf_undo_tests
+    tests/test_ocaf_undo.cpp
+)
+target_link_libraries(occcad_ocaf_undo_tests PRIVATE occcad_core)
+
+add_test(NAME occcad_ocaf_undo_tests COMMAND occcad_ocaf_undo_tests)
