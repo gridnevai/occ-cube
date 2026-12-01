@@ -143,6 +143,47 @@ int main()
   check(isNear(aPoint2d.X(), 2.0) && isNear(aPoint2d.Y(), 3.0),
         "неверное преобразование 3D -> 2D на плоскости XZ");
 
+  // 8. Поиск и редактирование ограничений.
+  Sketch anEditor(6, "Редактор", xyPlane());
+  const Id anEditP1 = anEditor.addPoint(0.0, 0.0);
+  const Id anEditP2 = anEditor.addPoint(20.0, 0.0);
+  const Id anEditP3 = anEditor.addPoint(0.0, 10.0);
+  const Id anEditLine1 = anEditor.addLine(anEditP1, anEditP2);
+  const Id anEditLine2 = anEditor.addLine(anEditP1, anEditP3);
+  const Id anEditDistance = anEditor.addDistance(anEditP1, anEditP2, 20.0);
+  const Id anEditAngle = anEditor.addAngle(anEditLine1, anEditLine2, 45.0);
+  const Id anEditCircle = anEditor.addCircle(5.0, 5.0, 3.0);
+  const Id anEditRadius = anEditor.addRadius(anEditCircle, 3.0);
+  check(anEditor.constraint(anEditDistance) != nullptr,
+        "ограничение не найдено по id");
+  check(anEditor.setConstraintValue(anEditDistance, 25.0),
+        "линейный размер не изменился");
+  check(anEditor.constraint(anEditDistance)
+            && isNear(anEditor.constraint(anEditDistance)->value, 25.0),
+        "неверное значение линейного размера");
+  check(!anEditor.setConstraintValue(anEditDistance, -1.0),
+        "принят отрицательный размер");
+  check(anEditor.setConstraintValue(anEditRadius, 6.0),
+        "радиус не изменился");
+  check(anEditor.constraint(anEditRadius)
+            && isNear(anEditor.constraint(anEditRadius)->value, 6.0),
+        "неверное значение радиуса");
+  check(anEditor.setConstraintValue(
+            anEditAngle, 90.0 * 3.14159265358979323846 / 180.0),
+        "угол не изменился");
+  check(anEditor.constraint(anEditAngle)
+            && isNear(anEditor.constraint(anEditAngle)->value,
+                      90.0 * 3.14159265358979323846 / 180.0),
+        "неверное значение угла");
+  check(!anEditor.setConstraintValue(anEditAngle, 0.0),
+        "принят нулевой угол");
+  const std::size_t aBeforeRemove = anEditor.constraints().size();
+  check(anEditor.removeConstraint(anEditDistance), "ограничение не удалилось");
+  check(anEditor.constraint(anEditDistance) == nullptr,
+        "удалённое ограничение всё ещё находится");
+  check(anEditor.constraints().size() == aBeforeRemove - 1,
+        "неверное число ограничений после удаления");
+
   if (myFailures != 0)
   {
     std::cerr << myFailures << " проверок не пройдено" << std::endl;

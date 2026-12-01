@@ -113,6 +113,25 @@ MainWindow::MainWindow(QWidget* theParent)
 
   connect(myView, &OcctView::selectionChanged, this, &MainWindow::updateProperties);
   connect(myView, &OcctView::sketchChanged, this, &MainWindow::updateSketchStatus);
+  connect(myView, &OcctView::sketchEditStarted, this,
+          [this] { beginUndoStep(tr("Изменение размера")); });
+  connect(myView, &OcctView::sketchSelectionChanged, this, [this]
+  {
+    if (!myView->isSketchMode())
+    {
+      return;
+    }
+    occad::Sketch* aSketch = myView->currentSketch();
+    const occad::Id aConstraintId = myView->selectedSketchConstraint();
+    if (aSketch && aConstraintId != occad::InvalidId
+        && aSketch->constraint(aConstraintId))
+    {
+      statusBar()->showMessage(
+          tr("Ограничение выбрано • двойной клик — изменить, Delete — удалить"));
+      return;
+    }
+    updateSketchStatus();
+  });
   connect(myView, &OcctView::sketchError, this,
           [this](const QString& theMessage)
           {

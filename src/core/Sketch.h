@@ -194,6 +194,11 @@ public:
   bool movePoint(Id thePoint, double theX, double theY);
 
   bool removeConstraint(Id theConstraint);
+  //! Найти ограничение по id.
+  Constraint* constraint(Id theId);
+  const Constraint* constraint(Id theId) const;
+  //! Изменить значение размерного ограничения (мм или радианы).
+  bool setConstraintValue(Id theId, double theValue);
 
   // --- Решение -----------------------------------------------------------
   SolveStatus solve(QString* theError = nullptr);

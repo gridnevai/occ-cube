@@ -6,6 +6,7 @@
 #include "core/TopoNaming.h"
 
 #include <QImage>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -416,6 +417,28 @@ void OcctView::mousePressEvent(QMouseEvent* theEvent)
   }
 }
 
+void OcctView::mouseDoubleClickEvent(QMouseEvent* theEvent)
+{
+  if (mySketchMode && theEvent->button() == Qt::LeftButton)
+  {
+    const occad::Id aConstraintId =
+        findConstraintNear(theEvent->position().toPoint());
+    if (aConstraintId != occad::InvalidId)
+    {
+      mySelectedConstraint = aConstraintId;
+      myDraggingPoint = occad::InvalidId;
+      mySelectedLine = occad::InvalidId;
+      mySelectedCircle = occad::InvalidId;
+      mySelectedArc = occad::InvalidId;
+      rebuildSketchSelection();
+      myContext->UpdateCurrentViewer();
+      editSelectedSketchConstraint();
+      return;
+    }
+  }
+  QWidget::mouseDoubleClickEvent(theEvent);
+}
+
 void OcctView::mouseReleaseEvent(QMouseEvent* theEvent)
 {
   if (mySketchMode && theEvent->button() == Qt::LeftButton)
@@ -492,8 +515,42 @@ void OcctView::keyPressEvent(QKeyEvent* theEvent)
 {
   if (mySketchMode)
   {
-    if (theEvent->key() == Qt::Key_Escape
-        || theEvent->key() == Qt::Key_Return
+    if ((theEvent->key() == Qt::Key_Delete
+         || theEvent->key() == Qt::Key_Backspace)
+        && mySelectedConstraint != occad::InvalidId)
+    {
+      deleteSelectedSketchConstraint();
+      return;
+    }
+    if ((theEvent->key() == Qt::Key_Return
+         || theEvent->key() == Qt::Key_Enter)
+        && mySelectedConstraint != occad::InvalidId && !myHasFirstPoint
+        && mySplinePoints.empty())
+    {
+      editSelectedSketchConstraint();
+      return;
+    }
+    if (theEvent->key() == Qt::Key_Escape)
+    {
+      if (mySelectedConstraint != occad::InvalidId)
+      {
+        mySelectedConstraint = occad::InvalidId;
+        rebuildSketchSelection();
+        myContext->UpdateCurrentViewer();
+        emit sketchSelectionChanged();
+        return;
+      }
+      if (myTool == SketchTool::Spline)
+      {
+        finishSplineOperation();
+      }
+      else
+      {
+        cancelSketchOperation();
+      }
+      return;
+    }
+    if (theEvent->key() == Qt::Key_Return
         || theEvent->key() == Qt::Key_Enter)
     {
       if (myTool == SketchTool::Spline)
@@ -1102,12 +1159,17 @@ void OcctView::rebuildSketchShape()
 
   // -1: эскиз не участвует в стандартном выборе OCCT, попадание считаем сами.
   myContext->Display(mySketchShape, AIS_WireFrame, -1, Standard_False);
-  rebuildSketchSelection();
   rebuildSketchAnnotations();
+  rebuildSketchSelection();
 }
 
 void OcctView::rebuildSketchSelection()
 {
+  if (!myConstraintHighlight.IsNull())
+  {
+    myContext->Remove(myConstraintHighlight, Standard_False);
+    myConstraintHighlight.Nullify();
+  }
   if (!mySketchSelectionShape.IsNull())
   {
     myContext->Remove(mySketchSelectionShape, Standard_False);
@@ -1180,19 +1242,77 @@ void OcctView::rebuildSketchSelection()
     hasShape = false;
   }
 
-  if (!hasShape)
+  if (hasShape)
+  {
+    mySketchSelectionShape = new AIS_Shape(aCompound);
+    mySketchSelectionShape->SetColor(
+        Quantity_Color(0.20, 0.90, 1.0, Quantity_TOC_sRGB));
+    mySketchSelectionShape->SetDisplayMode(AIS_WireFrame);
+    mySketchSelectionShape->SetZLayer(Graphic3d_ZLayerId_Topmost);
+    mySketchSelectionShape->Attributes()->SetLineAspect(
+        new Prs3d_LineAspect(Quantity_Color(0.20, 0.90, 1.0, Quantity_TOC_sRGB),
+                             Aspect_TOL_SOLID, 4.0));
+    myContext->Display(mySketchSelectionShape, AIS_WireFrame, -1,
+                       Standard_False);
+  }
+
+  if (mySelectedConstraint == occad::InvalidId)
   {
     return;
   }
 
-  mySketchSelectionShape = new AIS_Shape(aCompound);
-  mySketchSelectionShape->SetColor(Quantity_Color(0.20, 0.90, 1.0, Quantity_TOC_sRGB));
-  mySketchSelectionShape->SetDisplayMode(AIS_WireFrame);
-  mySketchSelectionShape->SetZLayer(Graphic3d_ZLayerId_Topmost);
-  mySketchSelectionShape->Attributes()->SetLineAspect(
-      new Prs3d_LineAspect(Quantity_Color(0.20, 0.90, 1.0, Quantity_TOC_sRGB),
-                           Aspect_TOL_SOLID, 4.0));
-  myContext->Display(mySketchSelectionShape, AIS_WireFrame, -1, Standard_False);
+  const ConstraintHit* aHit = nullptr;
+  for (const ConstraintHit& aCandidate : myConstraintHits)
+  {
+    if (aCandidate.constraintId == mySelectedConstraint)
+    {
+      aHit = &aCandidate;
+      break;
+    }
+  }
+  if (!aHit)
+  {
+    return;
+  }
+
+  const gp_Pnt2d aCenter = mySketch->to2d(aHit->position);
+  const double aRadius = sketchAnnotationScale() * 2.2 + 0.5;
+  TopoDS_Compound aHighlight;
+  BRep_Builder aHighlightBuilder;
+  aHighlightBuilder.MakeCompound(aHighlight);
+  constexpr int aSegments = 40;
+  std::vector<gp_Pnt2d> aPoints;
+  for (int i = 0; i <= aSegments; ++i)
+  {
+    const double anAngle = 2.0 * 3.14159265358979323846 * i / aSegments;
+    aPoints.push_back(add(aCenter,
+                          gp_Pnt2d(std::cos(anAngle), std::sin(anAngle)),
+                          aRadius));
+  }
+  try
+  {
+    for (std::size_t i = 1; i < aPoints.size(); ++i)
+    {
+      aHighlightBuilder.Add(
+          aHighlight,
+          BRepBuilderAPI_MakeEdge(mySketch->to3d(aPoints[i - 1]),
+                                  mySketch->to3d(aPoints[i]))
+              .Edge());
+    }
+  }
+  catch (const Standard_Failure&)
+  {
+    return;
+  }
+
+  myConstraintHighlight = new AIS_Shape(aHighlight);
+  const Quantity_Color aHighlightColor(1.0, 0.85, 0.20, Quantity_TOC_sRGB);
+  myConstraintHighlight->SetColor(aHighlightColor);
+  myConstraintHighlight->SetDisplayMode(AIS_WireFrame);
+  myConstraintHighlight->SetZLayer(Graphic3d_ZLayerId_Topmost);
+  myConstraintHighlight->Attributes()->SetLineAspect(
+      new Prs3d_LineAspect(aHighlightColor, Aspect_TOL_SOLID, 3.0));
+  myContext->Display(myConstraintHighlight, AIS_WireFrame, -1, Standard_False);
 }
 
 void OcctView::setSketchAnnotationsVisible(bool theOn)
@@ -1268,6 +1388,7 @@ double OcctView::sketchAnnotationScale() const
 void OcctView::rebuildSketchAnnotations()
 {
   clearSketchAnnotations();
+  myConstraintHits.clear();
   if (!mySketch || !mySketchAnnotationsVisible || myContext.IsNull()
       || mySketch->constraints().empty())
   {
@@ -1480,9 +1601,13 @@ void OcctView::rebuildSketchAnnotations()
         addSegment(aStart, anEnd);
         addArrow(aStart, gp_Pnt2d(-aDir.X(), -aDir.Y()));
         addArrow(anEnd, aDir);
+        const gp_Pnt2d aTextPosition =
+            add(aMid, aNormal, aDistance + aScale * 1.1);
         appendTextShape(aDimensions, aDimensionBuilder,
                         formatNumber(aConstraint.value), mySketch->plane(),
-                        add(aMid, aNormal, aDistance + aScale * 1.1), aTextHeight, true, hasDimensions);
+                        aTextPosition, aTextHeight, true, hasDimensions);
+        myConstraintHits.push_back(
+            {aConstraint.id, mySketch->to3d(aTextPosition), 16.0});
         continue;
       }
       case occad::Sketch::ConstraintType::Radius:
@@ -1533,9 +1658,12 @@ void OcctView::rebuildSketchAnnotations()
           addArrow(aOnCircle, aDir);
           aText = QStringLiteral("Ø") + formatNumber(aRadius * 2.0);
         }
+        const gp_Pnt2d aTextPosition =
+            add(anElbow, gp_Pnt2d(1.0, 0.55), aScale * 1.6);
         appendTextShape(aDimensions, aDimensionBuilder, aText, mySketch->plane(),
-                        add(anElbow, gp_Pnt2d(1.0, 0.55), aScale * 1.6),
-                        aTextHeight, true, hasDimensions);
+                        aTextPosition, aTextHeight, true, hasDimensions);
+        myConstraintHits.push_back(
+            {aConstraint.id, mySketch->to3d(aTextPosition), 16.0});
         continue;
       }
       case occad::Sketch::ConstraintType::Angle:
@@ -1591,11 +1719,13 @@ void OcctView::rebuildSketchAnnotations()
         const QString aText =
             formatNumber(aConstraint.value * 180.0 / 3.14159265358979323846)
             + QStringLiteral("°");
-        appendTextShape(
-            aDimensions, aDimensionBuilder, aText, mySketch->plane(),
+        const gp_Pnt2d aTextPosition =
             add(anOrigin, gp_Pnt2d(std::cos(aMidAngle), std::sin(aMidAngle)),
-                anArcRadius + aScale * 0.9),
-            aTextHeight, true, hasDimensions);
+                anArcRadius + aScale * 0.9);
+        appendTextShape(aDimensions, aDimensionBuilder, aText, mySketch->plane(),
+                        aTextPosition, aTextHeight, true, hasDimensions);
+        myConstraintHits.push_back(
+            {aConstraint.id, mySketch->to3d(aTextPosition), 16.0});
         continue;
       }
       default:
@@ -1624,6 +1754,8 @@ void OcctView::rebuildSketchAnnotations()
                     aScale * 0.55));
           }
           addGlyphPolyline(aCirclePoints);
+          myConstraintHits.push_back(
+              {aConstraint.id, mySketch->to3d(aCenter), 10.0});
         }
         continue;
       }
@@ -1708,10 +1840,12 @@ void OcctView::rebuildSketchAnnotations()
       continue;
     }
     const int aSlot = nextSlot(anAnchor);
+    const gp_Pnt2d aGlyphPosition =
+        add(anAnchor, gp_Pnt2d(0.0, 1.0), aScale * (1.2 + aSlot * 1.5));
     appendTextShape(aGlyphs, aGlyphBuilder, aGlyph, mySketch->plane(),
-                    add(anAnchor, gp_Pnt2d(0.0, 1.0),
-                        aScale * (1.2 + aSlot * 1.5)),
-                    aGlyphHeight, true, hasGlyphs);
+                    aGlyphPosition, aGlyphHeight, true, hasGlyphs);
+    myConstraintHits.push_back(
+        {aConstraint.id, mySketch->to3d(aGlyphPosition), 14.0});
   }
 
   const auto displayCompound = [&](const TopoDS_Compound& theCompound,
@@ -1733,6 +1867,152 @@ void OcctView::rebuildSketchAnnotations()
   };
   displayCompound(aDimensions, aDimensionColor, hasDimensions);
   displayCompound(aGlyphs, aConstraintColor, hasGlyphs);
+}
+
+QPointF OcctView::projectToWidget(const gp_Pnt& thePoint) const
+{
+  if (myV3dView.IsNull())
+  {
+    return {};
+  }
+  Standard_Integer anX = 0;
+  Standard_Integer anY = 0;
+  myV3dView->Convert(thePoint.X(), thePoint.Y(), thePoint.Z(), anX, anY);
+  const qreal aDpr = devicePixelRatioF();
+  return QPointF(anX / aDpr, anY / aDpr);
+}
+
+occad::Id OcctView::findConstraintNear(const QPoint& thePos) const
+{
+  if (!mySketch || myV3dView.IsNull())
+  {
+    return occad::InvalidId;
+  }
+  occad::Id aBest = occad::InvalidId;
+  double aBestDistance = 1.0e9;
+  for (const ConstraintHit& aHit : myConstraintHits)
+  {
+    const QPointF aPoint = projectToWidget(aHit.position);
+    const double aDistance = std::hypot(aPoint.x() - thePos.x(),
+                                        aPoint.y() - thePos.y());
+    if (aDistance <= aHit.pixelRadius && aDistance < aBestDistance)
+    {
+      aBest = aHit.constraintId;
+      aBestDistance = aDistance;
+    }
+  }
+  return aBest;
+}
+
+void OcctView::selectSketchConstraint(occad::Id theConstraint)
+{
+  mySelectedConstraint = theConstraint;
+  myDraggingPoint = occad::InvalidId;
+  mySelectedLine = occad::InvalidId;
+  mySelectedCircle = occad::InvalidId;
+  mySelectedArc = occad::InvalidId;
+  rebuildSketchSelection();
+  myContext->UpdateCurrentViewer();
+  emit sketchSelectionChanged();
+}
+
+bool OcctView::editSelectedSketchConstraint()
+{
+  if (!mySketch)
+  {
+    return false;
+  }
+  occad::Sketch::Constraint* aConstraint =
+      mySketch->constraint(mySelectedConstraint);
+  if (!aConstraint
+      || !occad::Sketch::isDimensionConstraint(aConstraint->type))
+  {
+    return false;
+  }
+
+  bool isOk = false;
+  double aValue = aConstraint->value;
+  QString aTitle;
+  QString aLabel;
+  double aMinimum = 0.001;
+  double aMaximum = 1.0e6;
+  constexpr double aPi = 3.14159265358979323846;
+  switch (aConstraint->type)
+  {
+    case occad::Sketch::ConstraintType::Distance:
+      aTitle = tr("Линейный размер");
+      aLabel = tr("Расстояние, мм:");
+      break;
+    case occad::Sketch::ConstraintType::Radius:
+      aTitle = tr("Радиус");
+      aLabel = tr("Радиус, мм:");
+      break;
+    case occad::Sketch::ConstraintType::Diameter:
+      aTitle = tr("Диаметр");
+      aLabel = tr("Диаметр, мм:");
+      break;
+    case occad::Sketch::ConstraintType::Angle:
+      aTitle = tr("Угловой размер");
+      aLabel = tr("Угол, °:");
+      aValue = aConstraint->value * 180.0 / aPi;
+      aMinimum = 0.1;
+      aMaximum = 359.9;
+      break;
+    default:
+      return false;
+  }
+
+  double aNewValue = QInputDialog::getDouble(
+      this, aTitle, aLabel, aValue, aMinimum, aMaximum, 3, &isOk);
+  if (!isOk)
+  {
+    return false;
+  }
+  if (aConstraint->type == occad::Sketch::ConstraintType::Angle)
+  {
+    aNewValue = aNewValue * aPi / 180.0;
+  }
+
+  emit sketchEditStarted();
+  const double anOldValue = aConstraint->value;
+  if (!mySketch->setConstraintValue(mySelectedConstraint, aNewValue))
+  {
+    return false;
+  }
+
+  QString anError;
+  if (mySketch->solve(&anError) == occad::Sketch::SolveStatus::Failed)
+  {
+    aConstraint->value = anOldValue;
+    mySketch->solve();
+    emit sketchError(anError);
+    rebuildSketchShape();
+    myContext->UpdateCurrentViewer();
+    return false;
+  }
+
+  rebuildSketchShape();
+  myContext->UpdateCurrentViewer();
+  emit sketchChanged();
+  return true;
+}
+
+void OcctView::deleteSelectedSketchConstraint()
+{
+  if (!mySketch || mySelectedConstraint == occad::InvalidId)
+  {
+    return;
+  }
+  if (!mySketch->constraint(mySelectedConstraint))
+  {
+    mySelectedConstraint = occad::InvalidId;
+    return;
+  }
+
+  emit sketchEditStarted();
+  mySketch->removeConstraint(mySelectedConstraint);
+  mySelectedConstraint = occad::InvalidId;
+  solveSketch();
 }
 
 void OcctView::rebuildSketchGrid(const gp_Ax3& thePlane)
@@ -2165,6 +2445,20 @@ void OcctView::handleSketchPress(const QPoint& thePos)
 
   if (myTool == SketchTool::Select)
   {
+    const occad::Id aConstraintId = findConstraintNear(thePos);
+    if (aConstraintId != occad::InvalidId)
+    {
+      mySelectedConstraint = aConstraintId;
+      myDraggingPoint = occad::InvalidId;
+      mySelectedLine = occad::InvalidId;
+      mySelectedCircle = occad::InvalidId;
+      mySelectedArc = occad::InvalidId;
+      rebuildSketchSelection();
+      myContext->UpdateCurrentViewer();
+      emit sketchSelectionChanged();
+      return;
+    }
+    mySelectedConstraint = occad::InvalidId;
     mySelectedLine = occad::InvalidId;
     mySelectedCircle = occad::InvalidId;
     mySelectedArc = occad::InvalidId;
@@ -2189,6 +2483,11 @@ void OcctView::handleSketchPress(const QPoint& thePos)
     myContext->UpdateCurrentViewer();
     emit sketchSelectionChanged();
     return;
+  }
+
+  if (mySelectedConstraint != occad::InvalidId)
+  {
+    mySelectedConstraint = occad::InvalidId;
   }
 
   if (myTool == SketchTool::Rectangle)

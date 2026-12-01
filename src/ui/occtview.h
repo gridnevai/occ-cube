@@ -144,12 +144,20 @@ public:
   occad::Id selectedSketchLine() const { return mySelectedLine; }
   occad::Id selectedSketchCircle() const { return mySelectedCircle; }
   occad::Id selectedSketchArc() const { return mySelectedArc; }
+  occad::Id selectedSketchConstraint() const { return mySelectedConstraint; }
+  void selectSketchConstraint(occad::Id theConstraint);
+  //! Редактировать значение выбранного размерного ограничения.
+  bool editSelectedSketchConstraint();
+  //! Удалить выбранное ограничение.
+  void deleteSelectedSketchConstraint();
 
 
 signals:
   void selectionChanged();
   void sketchChanged();
   void sketchSelectionChanged();
+  //! Перед изменением ограничения — для точки отката.
+  void sketchEditStarted();
   void sketchError(const QString& theMessage);
   void snapChanged(const QString& theMessage);
 
@@ -159,6 +167,7 @@ protected:
   void paintEvent(QPaintEvent* theEvent) override;
   void resizeEvent(QResizeEvent* theEvent) override;
   void mousePressEvent(QMouseEvent* theEvent) override;
+  void mouseDoubleClickEvent(QMouseEvent* theEvent) override;
   void mouseReleaseEvent(QMouseEvent* theEvent) override;
   void mouseMoveEvent(QMouseEvent* theEvent) override;
   void wheelEvent(QWheelEvent* theEvent) override;
@@ -179,6 +188,8 @@ private:
   void rebuildSketchSelection();
   void rebuildSketchAnnotations();
   void clearSketchAnnotations();
+  occad::Id findConstraintNear(const QPoint& thePos) const;
+  QPointF projectToWidget(const gp_Pnt& thePoint) const;
   double sketchAnnotationScale() const;
   void rebuildSketchGrid(const gp_Ax3& thePlane);
   void clearSketchPreview();
@@ -222,7 +233,16 @@ private:
   Handle(AIS_Shape) mySketchGridShape;
   Handle(AIS_Shape) myPreviewShape;
   Handle(AIS_Shape) mySketchSelectionShape;
+  Handle(AIS_Shape) myConstraintHighlight;
+  struct ConstraintHit
+  {
+    occad::Id constraintId = occad::InvalidId;
+    gp_Pnt position;
+    double pixelRadius = 14.0;
+  };
   std::vector<Handle(AIS_InteractiveObject)> mySketchAnnotations;
+  std::vector<ConstraintHit> myConstraintHits;
+  occad::Id mySelectedConstraint = occad::InvalidId;
   bool mySketchAnnotationsVisible = true;
   bool myFloorGridWasVisible = true;
   bool myHasFirstPoint = false;

@@ -1026,6 +1026,52 @@ bool Sketch::movePoint(Id thePoint, double theX, double theY)
   return true;
 }
 
+Sketch::Constraint* Sketch::constraint(Id theId)
+{
+  for (Constraint& aConstraint : myConstraints)
+  {
+    if (aConstraint.id == theId)
+    {
+      return &aConstraint;
+    }
+  }
+  return nullptr;
+}
+
+const Sketch::Constraint* Sketch::constraint(Id theId) const
+{
+  for (const Constraint& aConstraint : myConstraints)
+  {
+    if (aConstraint.id == theId)
+    {
+      return &aConstraint;
+    }
+  }
+  return nullptr;
+}
+
+bool Sketch::setConstraintValue(Id theId, double theValue)
+{
+  Constraint* aConstraint = constraint(theId);
+  if (!aConstraint || !isDimensionConstraint(aConstraint->type))
+  {
+    return false;
+  }
+  if (aConstraint->type == ConstraintType::Angle)
+  {
+    if (theValue <= 0.0 || theValue >= 2.0 * 3.14159265358979323846)
+    {
+      return false;
+    }
+  }
+  else if (theValue <= units::Tolerance)
+  {
+    return false;
+  }
+  aConstraint->value = theValue;
+  return true;
+}
+
 bool Sketch::removeConstraint(Id theConstraint)
 {
   for (auto anIt = myConstraints.begin(); anIt != myConstraints.end(); ++anIt)
