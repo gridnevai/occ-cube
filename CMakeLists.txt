@@ -24,7 +24,7 @@ find_package(VTK REQUIRED COMPONENTS
 )
 
 find_package(OpenCASCADE REQUIRED)
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+find_package(Eigen3 REQUIRED NO_MODULE)
 
 qt_standard_project_setup()
 set(CMAKE_AUTORCC ON)
