@@ -44,7 +44,21 @@ jobs:
             -DCMAKE_PREFIX_PATH="$(cygpath -m /ucrt64)" 2>&1 | tee configure.log
 
       - name: Build
-        run: cmake --build build --parallel
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build.log
+
+      - name: Report build errors
+        if: steps.build.outcome == 'failure'
+        run: |
+          if [ -f build.log ]; then
+            grep -E "error:|fatal error|undefined reference|ninja: build stopped" build.log | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit 1
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
@@ -66,6 +80,7 @@ jobs:
           name: cmake-configure-log
           path: |
             configure.log
+            build.log
             build/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: ignore
 
