@@ -478,6 +478,7 @@ src/core/                 ядро CAD (без Qt Widgets)
   TopoHistory.*           карта исторических имён, перенос и JSON
   OcafHistory.*           OCAF/TNaming-граф эволюции подэлементов
   OcafLinks.*             OCAF-ссылки между телами и эскизами
+  OcafUndo.*              Undo/Redo на OCAF-снимках
   RebuildContext.h        отмена, прогресс, карта имён текущей фичи
   RebuildResult.h         успех / отмена / текст ошибки
   features/BoxFeature.*   коробка (первая операция)
