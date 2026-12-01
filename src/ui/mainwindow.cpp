@@ -461,6 +461,14 @@ void MainWindow::createSketchToolBar()
   connect(aConstraint, &QAction::triggered, this,
           &MainWindow::applySketchConstraintDialog);
 
+  QAction* aShowAnnotations =
+      mySketchBar->addAction(actionIcon("dimension"), tr("Размеры и связи"));
+  aShowAnnotations->setCheckable(true);
+  aShowAnnotations->setChecked(myView->sketchAnnotationsVisible());
+  aShowAnnotations->setToolTip(tr("Показывать размеры и ограничения на эскизе"));
+  connect(aShowAnnotations, &QAction::toggled, this,
+          [this](bool theOn) { myView->setSketchAnnotationsVisible(theOn); });
+
   mySketchBar->addSeparator();
 
   QAction* aDone = mySketchBar->addAction(actionIcon("done"), tr("Готово"));

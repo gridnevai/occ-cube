@@ -133,6 +133,10 @@ public:
   //! Перестроить отображение эскиза из модели.
   void refreshSketch();
 
+  //! Показывать размеры и значки ограничений в режиме эскиза.
+  void setSketchAnnotationsVisible(bool theOn);
+  bool sketchAnnotationsVisible() const { return mySketchAnnotationsVisible; }
+
   //! Убрать эскиз и его вспомогательные объекты (перед загрузкой документа).
   void clearSketchPresentation();
 
@@ -173,6 +177,9 @@ private:
 
   void rebuildSketchShape();
   void rebuildSketchSelection();
+  void rebuildSketchAnnotations();
+  void clearSketchAnnotations();
+  double sketchAnnotationScale() const;
   void rebuildSketchGrid(const gp_Ax3& thePlane);
   void clearSketchPreview();
   void updateSketchPreview(const gp_Pnt2d& thePoint);
@@ -215,6 +222,8 @@ private:
   Handle(AIS_Shape) mySketchGridShape;
   Handle(AIS_Shape) myPreviewShape;
   Handle(AIS_Shape) mySketchSelectionShape;
+  std::vector<Handle(AIS_InteractiveObject)> mySketchAnnotations;
+  bool mySketchAnnotationsVisible = true;
   bool myFloorGridWasVisible = true;
   bool myHasFirstPoint = false;
   occad::Id myFirstPoint = occad::InvalidId;

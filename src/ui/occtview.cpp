@@ -12,6 +12,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+
+#include <BRepBuilderAPI_Transform.hxx>
+#include <Font_FontAspect.hxx>
+#include <StdPrs_BRepFont.hxx>
+#include <StdPrs_BRepTextBuilder.hxx>
 
 #include <Aspect_DisplayConnection.hxx>
 #include <Aspect_TypeOfMarker.hxx>
@@ -114,6 +120,193 @@ QString formatDirection(const gp_Dir& theDirection)
       .arg(formatNumber(theDirection.X()), formatNumber(theDirection.Y()),
            formatNumber(theDirection.Z()));
 }
+
+gp_Pnt2d point2d(double theX, double theY)
+{
+  return gp_Pnt2d(theX, theY);
+}
+
+gp_Pnt2d point2d(const occad::Sketch::Point& thePoint)
+{
+  return gp_Pnt2d(thePoint.x, thePoint.y);
+}
+
+gp_Pnt2d add(const gp_Pnt2d& thePoint, const gp_Pnt2d& theDir, double theScale)
+{
+  return gp_Pnt2d(thePoint.X() + theDir.X() * theScale,
+                  thePoint.Y() + theDir.Y() * theScale);
+}
+
+double dot(const gp_Pnt2d& theA, const gp_Pnt2d& theB)
+{
+  return theA.X() * theB.X() + theA.Y() * theB.Y();
+}
+
+double length(const gp_Pnt2d& theVector)
+{
+  return std::hypot(theVector.X(), theVector.Y());
+}
+
+gp_Pnt2d normalized(const gp_Pnt2d& theVector)
+{
+  const double aLength = length(theVector);
+  if (aLength < 1.0e-12)
+  {
+    return gp_Pnt2d(1.0, 0.0);
+  }
+  return gp_Pnt2d(theVector.X() / aLength, theVector.Y() / aLength);
+}
+
+gp_Pnt2d direction2d(const gp_Pnt2d& theFrom, const gp_Pnt2d& theTo)
+{
+  return normalized(gp_Pnt2d(theTo.X() - theFrom.X(), theTo.Y() - theFrom.Y()));
+}
+
+//! Центр и радиус дуги по трём точкам.
+bool arcGeometry(const occad::Sketch& theSketch, const occad::Sketch::Arc& theArc,
+                 gp_Pnt2d& theCenter, double& theRadius)
+{
+  const auto* a = theSketch.point(theArc.start);
+  const auto* b = theSketch.point(theArc.mid);
+  const auto* c = theSketch.point(theArc.end);
+  if (!a || !b || !c)
+  {
+    return false;
+  }
+  const double d = 2.0 * (a->x * (b->y - c->y) + b->x * (c->y - a->y)
+                          + c->x * (a->y - b->y));
+  if (std::abs(d) < 1.0e-12)
+  {
+    return false;
+  }
+  const double cx = ((a->x * a->x + a->y * a->y) * (b->y - c->y)
+                     + (b->x * b->x + b->y * b->y) * (c->y - a->y)
+                     + (c->x * c->x + c->y * c->y) * (a->y - b->y))
+                    / d;
+  const double cy = ((a->x * a->x + a->y * a->y) * (c->x - b->x)
+                     + (b->x * b->x + b->y * b->y) * (a->x - c->x)
+                     + (c->x * c->x + c->y * c->y) * (b->x - a->x))
+                    / d;
+  theCenter = gp_Pnt2d(cx, cy);
+  theRadius = std::hypot(a->x - cx, a->y - cy);
+  return theRadius > 1.0e-9;
+}
+
+//! Пересечение двух прямых, заданных точкой и направлением.
+bool lineIntersection(const gp_Pnt2d& thePoint1, const gp_Pnt2d& theDir1,
+                      const gp_Pnt2d& thePoint2, const gp_Pnt2d& theDir2,
+                      gp_Pnt2d& theIntersection)
+{
+  const double aCross = theDir1.X() * theDir2.Y() - theDir1.Y() * theDir2.X();
+  if (std::abs(aCross) < 1.0e-9)
+  {
+    return false;
+  }
+  const gp_Pnt2d aDelta(thePoint2.X() - thePoint1.X(), thePoint2.Y() - thePoint1.Y());
+  const double t = (aDelta.X() * theDir2.Y() - aDelta.Y() * theDir2.X()) / aCross;
+  theIntersection = add(thePoint1, theDir1, t);
+  return true;
+}
+
+//! Добавить текст как настоящую 3D-геометрию в плоскости эскиза.
+bool appendTextShape(TopoDS_Compound& theCompound, BRep_Builder& theBuilder,
+                     const QString& theText, const gp_Ax3& thePlane,
+                     const gp_Pnt2d& thePosition, double theHeight,
+                     bool theCentered, bool& theHasShape)
+{
+  if (theText.isEmpty() || theHeight <= 1.0e-9)
+  {
+    return false;
+  }
+
+  static StdPrs_BRepFont aFont;
+  static bool isFontChecked = false;
+  static bool isFontReady = false;
+  if (!isFontChecked)
+  {
+    isFontChecked = true;
+    const char* aFontNames[] = {"Arial", "DejaVu Sans", "Liberation Sans", ""};
+    for (const char* aName : aFontNames)
+    {
+      if (aFont.Init(NCollection_String(aName), Font_FontAspect_Regular, 10.0))
+      {
+        isFontReady = true;
+        break;
+      }
+    }
+  }
+  if (!isFontReady)
+  {
+    return false;
+  }
+
+  try
+  {
+    const QByteArray aUtf8 = theText.toUtf8();
+    StdPrs_BRepTextBuilder aTextBuilder;
+    TopoDS_Shape aShape = aTextBuilder.Perform(
+        aFont, NCollection_String(aUtf8.constData()),
+        gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0),
+               gp_Dir(1.0, 0.0, 0.0)),
+        theCentered ? Graphic3d_HTA_CENTER : Graphic3d_HTA_LEFT,
+        Graphic3d_VTA_CENTER);
+    if (aShape.IsNull())
+    {
+      return false;
+    }
+
+    static std::map<std::pair<QString, long long>, TopoDS_Shape> aTextCache;
+    const long long aHeightKey = std::llround(theHeight * 100.0);
+    const auto aCacheKey = std::make_pair(theText, aHeightKey);
+    auto aCached = aTextCache.find(aCacheKey);
+    TopoDS_Shape aScaled;
+    if (aCached != aTextCache.end())
+    {
+      aScaled = aCached->second;
+    }
+    else
+    {
+      gp_Trsf aScale;
+      aScale.SetScale(gp_Pnt(0.0, 0.0, 0.0), theHeight / 10.0);
+      aScaled = BRepBuilderAPI_Transform(aShape, aScale, Standard_True).Shape();
+      if (aScaled.IsNull())
+      {
+        return false;
+      }
+      if (aTextCache.size() > 512)
+      {
+        aTextCache.clear();
+      }
+      aTextCache.emplace(aCacheKey, aScaled);
+    }
+
+    const gp_Pnt aTarget =
+        thePlane.Location().Translated(gp_Vec(thePlane.XDirection()) * thePosition.X()
+                                       + gp_Vec(thePlane.YDirection()) * thePosition.Y());
+    const gp_Ax3 aLocal(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0),
+                        gp_Dir(1.0, 0.0, 0.0));
+    // Камера эскиза смотрит с оси -Y, поэтому текст дополнительно
+    // разворачиваем на 180°, чтобы он читался нормально.
+    const gp_Ax3 aTargetAxes(aTarget, thePlane.Direction(), -thePlane.XDirection());
+    gp_Trsf aPlace;
+    aPlace.SetTransformation(aLocal, aTargetAxes);
+    const TopoDS_Shape aPlaced =
+        BRepBuilderAPI_Transform(aScaled, aPlace, Standard_True).Shape();
+    if (aPlaced.IsNull())
+    {
+      return false;
+    }
+
+    theBuilder.Add(theCompound, aPlaced);
+    theHasShape = true;
+    return true;
+  }
+  catch (const Standard_Failure&)
+  {
+    return false;
+  }
+}
+
 } // namespace
 
 OcctView::OcctView(QWidget* theParent)
@@ -782,6 +975,7 @@ void OcctView::exitSketchMode()
   }
 
   cancelSketchOperation();
+  clearSketchAnnotations();
   mySketchMode = false;
   mySketch = nullptr;
   mySelectedLine = occad::InvalidId;
@@ -916,6 +1110,7 @@ void OcctView::rebuildSketchShape()
   // -1: эскиз не участвует в стандартном выборе OCCT, попадание считаем сами.
   myContext->Display(mySketchShape, AIS_WireFrame, -1, Standard_False);
   rebuildSketchSelection();
+  rebuildSketchAnnotations();
 }
 
 void OcctView::rebuildSketchSelection()
@@ -1005,6 +1200,547 @@ void OcctView::rebuildSketchSelection()
       new Prs3d_LineAspect(Quantity_Color(0.20, 0.90, 1.0, Quantity_TOC_sRGB),
                            Aspect_TOL_SOLID, 4.0));
   myContext->Display(mySketchSelectionShape, AIS_WireFrame, -1, Standard_False);
+}
+
+void OcctView::setSketchAnnotationsVisible(bool theOn)
+{
+  mySketchAnnotationsVisible = theOn;
+  if (!mySketchMode || myContext.IsNull())
+  {
+    return;
+  }
+  rebuildSketchAnnotations();
+  myContext->UpdateCurrentViewer();
+}
+
+void OcctView::clearSketchAnnotations()
+{
+  if (!myContext.IsNull())
+  {
+    for (auto& anObject : mySketchAnnotations)
+    {
+      if (!anObject.IsNull())
+      {
+        myContext->Remove(anObject, Standard_False);
+      }
+    }
+  }
+  mySketchAnnotations.clear();
+}
+
+double OcctView::sketchAnnotationScale() const
+{
+  if (!mySketch)
+  {
+    return 2.5;
+  }
+
+  double aMinX = 1.0e300;
+  double aMinY = 1.0e300;
+  double aMaxX = -1.0e300;
+  double aMaxY = -1.0e300;
+  bool hasExtent = false;
+  const auto include = [&](double theX, double theY)
+  {
+    aMinX = std::min(aMinX, theX);
+    aMinY = std::min(aMinY, theY);
+    aMaxX = std::max(aMaxX, theX);
+    aMaxY = std::max(aMaxY, theY);
+    hasExtent = true;
+  };
+
+  for (const auto& aPoint : mySketch->points())
+  {
+    include(aPoint.x, aPoint.y);
+  }
+  for (const auto& aCircle : mySketch->circles())
+  {
+    const auto* aCenter = mySketch->point(aCircle.center);
+    if (!aCenter)
+    {
+      continue;
+    }
+    include(aCenter->x - aCircle.radius, aCenter->y - aCircle.radius);
+    include(aCenter->x + aCircle.radius, aCenter->y + aCircle.radius);
+  }
+  if (!hasExtent)
+  {
+    return 2.5;
+  }
+
+  const double anExtent = std::max(aMaxX - aMinX, aMaxY - aMinY);
+  return std::clamp(anExtent / 45.0, 0.05, 50.0);
+}
+
+void OcctView::rebuildSketchAnnotations()
+{
+  clearSketchAnnotations();
+  if (!mySketch || !mySketchAnnotationsVisible || myContext.IsNull()
+      || mySketch->constraints().empty())
+  {
+    return;
+  }
+
+  const double aScale = sketchAnnotationScale();
+  const double aTextHeight = aScale;
+  const double aGlyphHeight = aScale * 0.9;
+  const double anOffset = aScale * 3.0;
+  const double anArrow = aScale * 0.9;
+  const Quantity_Color aDimensionColor(0.15, 0.85, 1.0, Quantity_TOC_sRGB);
+  const Quantity_Color aConstraintColor(1.0, 0.45, 0.85, Quantity_TOC_sRGB);
+
+  TopoDS_Compound aDimensions;
+  BRep_Builder aDimensionBuilder;
+  aDimensionBuilder.MakeCompound(aDimensions);
+  TopoDS_Compound aGlyphs;
+  BRep_Builder aGlyphBuilder;
+  aGlyphBuilder.MakeCompound(aGlyphs);
+  bool hasDimensions = false;
+  bool hasGlyphs = false;
+
+  const auto addSegment = [&](const gp_Pnt2d& theA, const gp_Pnt2d& theB)
+  {
+    try
+    {
+      aDimensionBuilder.Add(
+          aDimensions,
+          BRepBuilderAPI_MakeEdge(mySketch->to3d(theA), mySketch->to3d(theB)).Edge());
+      hasDimensions = true;
+    }
+    catch (const Standard_Failure&)
+    {
+    }
+  };
+
+  const auto addGlyphSegment = [&](const gp_Pnt2d& theA, const gp_Pnt2d& theB)
+  {
+    try
+    {
+      aGlyphBuilder.Add(
+          aGlyphs,
+          BRepBuilderAPI_MakeEdge(mySketch->to3d(theA), mySketch->to3d(theB)).Edge());
+      hasGlyphs = true;
+    }
+    catch (const Standard_Failure&)
+    {
+    }
+  };
+
+  const auto addPolyline = [&](const std::vector<gp_Pnt2d>& thePoints)
+  {
+    for (std::size_t i = 1; i < thePoints.size(); ++i)
+    {
+      addSegment(thePoints[i - 1], thePoints[i]);
+    }
+  };
+
+  const auto addGlyphPolyline = [&](const std::vector<gp_Pnt2d>& thePoints)
+  {
+    for (std::size_t i = 1; i < thePoints.size(); ++i)
+    {
+      addGlyphSegment(thePoints[i - 1], thePoints[i]);
+    }
+  };
+
+  const auto addArrow = [&](const gp_Pnt2d& theTip, const gp_Pnt2d& theDirection)
+  {
+    const gp_Pnt2d aDir = normalized(theDirection);
+    const gp_Pnt2d aNormal(-aDir.Y(), aDir.X());
+    const gp_Pnt2d aBase = add(theTip, aDir, -anArrow);
+    addSegment(theTip, add(aBase, aNormal, anArrow * 0.42));
+    addSegment(theTip, add(aBase, aNormal, -anArrow * 0.42));
+  };
+
+  const auto arcMidpoint = [&](const occad::Sketch::Arc& theArc, gp_Pnt2d& thePoint)
+  {
+    const auto* aMid = mySketch->point(theArc.mid);
+    if (!aMid)
+    {
+      return false;
+    }
+    thePoint = point2d(*aMid);
+    return true;
+  };
+
+  const auto lineMidpoint = [&](occad::Id theLine, gp_Pnt2d& thePoint)
+  {
+    const auto* aLine = mySketch->line(theLine);
+    const auto* aP1 = aLine ? mySketch->point(aLine->p1) : nullptr;
+    const auto* aP2 = aLine ? mySketch->point(aLine->p2) : nullptr;
+    if (!aP1 || !aP2)
+    {
+      return false;
+    }
+    thePoint = gp_Pnt2d((aP1->x + aP2->x) * 0.5, (aP1->y + aP2->y) * 0.5);
+    return true;
+  };
+
+  const auto entityAnchor = [&](occad::Id theId, gp_Pnt2d& thePoint)
+  {
+    if (const auto* aPoint = mySketch->point(theId))
+    {
+      thePoint = point2d(*aPoint);
+      return true;
+    }
+    if (lineMidpoint(theId, thePoint))
+    {
+      return true;
+    }
+    if (const auto* aCircle = mySketch->circle(theId))
+    {
+      const auto* aCenter = mySketch->point(aCircle->center);
+      if (aCenter)
+      {
+        thePoint = point2d(*aCenter);
+        return true;
+      }
+    }
+    if (const auto* anArc = mySketch->arc(theId))
+    {
+      return arcMidpoint(*anArc, thePoint);
+    }
+    if (const auto* aSpline = mySketch->spline(theId))
+    {
+      if (!aSpline->points.empty())
+      {
+        if (const auto* aPoint = mySketch->point(aSpline->points.front()))
+        {
+          thePoint = point2d(*aPoint);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const auto betweenAnchors = [&](occad::Id theA, occad::Id theB,
+                                  gp_Pnt2d& thePoint)
+  {
+    gp_Pnt2d aFirst;
+    gp_Pnt2d aSecond;
+    if (!entityAnchor(theA, aFirst) || !entityAnchor(theB, aSecond))
+    {
+      return false;
+    }
+    thePoint = gp_Pnt2d((aFirst.X() + aSecond.X()) * 0.5,
+                        (aFirst.Y() + aSecond.Y()) * 0.5);
+    return true;
+  };
+
+  const auto splineEndPoint = [&](const occad::Sketch::Spline& theSpline,
+                                  int theEnd, gp_Pnt2d& thePoint)
+  {
+    if (theSpline.points.empty())
+    {
+      return false;
+    }
+    const occad::Id anId = theEnd == 0 ? theSpline.points.front()
+                                       : theSpline.points.back();
+    const auto* aPoint = mySketch->point(anId);
+    if (!aPoint)
+    {
+      return false;
+    }
+    thePoint = point2d(*aPoint);
+    return true;
+  };
+
+  std::map<long long, int> aSlotCounts;
+  const auto nextSlot = [&](const gp_Pnt2d& theAnchor)
+  {
+    const long long aKey =
+        static_cast<long long>(std::llround(theAnchor.X() * 100.0)) * 1000000LL
+        + static_cast<long long>(std::llround(theAnchor.Y() * 100.0));
+    return aSlotCounts[aKey]++;
+  };
+
+  for (const auto& aConstraint : mySketch->constraints())
+  {
+    switch (aConstraint.type)
+    {
+      case occad::Sketch::ConstraintType::Distance:
+      {
+        const auto* aP1 = mySketch->point(aConstraint.a);
+        const auto* aP2 = mySketch->point(aConstraint.b);
+        if (!aP1 || !aP2)
+        {
+          continue;
+        }
+        const gp_Pnt2d a = point2d(*aP1);
+        const gp_Pnt2d b = point2d(*aP2);
+        if (length(gp_Pnt2d(b.X() - a.X(), b.Y() - a.Y())) < 1.0e-9)
+        {
+          continue;
+        }
+        const gp_Pnt2d aDir = direction2d(a, b);
+        gp_Pnt2d aNormal(-aDir.Y(), aDir.X());
+        const gp_Pnt2d aMid((a.X() + b.X()) * 0.5, (a.Y() + b.Y()) * 0.5);
+        if (dot(aNormal, aMid) < 0.0)
+        {
+          aNormal = gp_Pnt2d(-aNormal.X(), -aNormal.Y());
+        }
+        const double aDistance = anOffset * 1.4;
+        const gp_Pnt2d aStart = add(a, aNormal, aDistance);
+        const gp_Pnt2d anEnd = add(b, aNormal, aDistance);
+        addSegment(a, add(a, aNormal, aDistance + aScale * 0.8));
+        addSegment(b, add(b, aNormal, aDistance + aScale * 0.8));
+        addSegment(aStart, anEnd);
+        addArrow(aStart, gp_Pnt2d(-aDir.X(), -aDir.Y()));
+        addArrow(anEnd, aDir);
+        appendTextShape(aDimensions, aDimensionBuilder,
+                        formatNumber(aConstraint.value), mySketch->plane(),
+                        add(aMid, aNormal, aDistance + aScale * 1.1), aTextHeight,
+                        true, hasDimensions);
+        continue;
+      }
+      case occad::Sketch::ConstraintType::Radius:
+      case occad::Sketch::ConstraintType::Diameter:
+      {
+        gp_Pnt2d aCenter;
+        double aRadius = 0.0;
+        if (const auto* aCircle = mySketch->circle(aConstraint.a))
+        {
+          const auto* aPoint = mySketch->point(aCircle->center);
+          if (!aPoint)
+          {
+            continue;
+          }
+          aCenter = point2d(*aPoint);
+          aRadius = aCircle->radius;
+        }
+        else if (const auto* anArc = mySketch->arc(aConstraint.a))
+        {
+          if (!arcGeometry(*mySketch, *anArc, aCenter, aRadius))
+          {
+            continue;
+          }
+        }
+        else
+        {
+          continue;
+        }
+
+        const gp_Pnt2d aDir(0.7071067811865476, 0.7071067811865476);
+        const gp_Pnt2d aOnCircle = add(aCenter, aDir, aRadius);
+        const gp_Pnt2d anElbow = add(aCenter, aDir, aRadius + anOffset * 1.4);
+        const gp_Pnt2d aTail = add(anElbow, gp_Pnt2d(1.0, 0.0), aScale * 2.2);
+        addSegment(aOnCircle, anElbow);
+        addSegment(anElbow, aTail);
+
+        QString aText;
+        if (aConstraint.type == occad::Sketch::ConstraintType::Radius)
+        {
+          addSegment(aCenter, aOnCircle);
+          addArrow(aOnCircle, gp_Pnt2d(-aDir.X(), -aDir.Y()));
+          aText = QStringLiteral("R") + formatNumber(aRadius);
+        }
+        else
+        {
+          addSegment(add(aCenter, aDir, -aRadius), aOnCircle);
+          addArrow(add(aCenter, aDir, -aRadius), gp_Pnt2d(-aDir.X(), -aDir.Y()));
+          addArrow(aOnCircle, aDir);
+          aText = QStringLiteral("Ø") + formatNumber(aRadius * 2.0);
+        }
+        appendTextShape(aDimensions, aDimensionBuilder, aText, mySketch->plane(),
+                        add(anElbow, gp_Pnt2d(1.0, 0.55), aScale * 1.6),
+                        aTextHeight, true, hasDimensions);
+        continue;
+      }
+      case occad::Sketch::ConstraintType::Angle:
+      {
+        const auto* aLine1 = mySketch->line(aConstraint.a);
+        const auto* aLine2 = mySketch->line(aConstraint.b);
+        const auto* aP1 = aLine1 ? mySketch->point(aLine1->p1) : nullptr;
+        const auto* aP2 = aLine1 ? mySketch->point(aLine1->p2) : nullptr;
+        const auto* aP3 = aLine2 ? mySketch->point(aLine2->p1) : nullptr;
+        const auto* aP4 = aLine2 ? mySketch->point(aLine2->p2) : nullptr;
+        if (!aP1 || !aP2 || !aP3 || !aP4)
+        {
+          continue;
+        }
+        gp_Pnt2d aDir1 = direction2d(point2d(*aP1), point2d(*aP2));
+        gp_Pnt2d aDir2 = direction2d(point2d(*aP3), point2d(*aP4));
+        gp_Pnt2d anOrigin;
+        if (!lineIntersection(point2d(*aP1), aDir1, point2d(*aP3), aDir2,
+                              anOrigin))
+        {
+          continue;
+        }
+        if (dot(aDir1, gp_Pnt2d(aP1->x - anOrigin.X(), aP1->y - anOrigin.Y())) < 0.0)
+        {
+          aDir1 = gp_Pnt2d(-aDir1.X(), -aDir1.Y());
+        }
+        if (dot(aDir2, gp_Pnt2d(aP3->x - anOrigin.X(), aP3->y - anOrigin.Y())) < 0.0)
+        {
+          aDir2 = gp_Pnt2d(-aDir2.X(), -aDir2.Y());
+        }
+        const double aCross =
+            aDir1.X() * aDir2.Y() - aDir1.Y() * aDir2.X();
+        const double aSign = aCross >= 0.0 ? 1.0 : -1.0;
+        const double aSweep = aSign * aConstraint.value;
+        if (std::abs(aSweep) < 1.0e-6)
+        {
+          continue;
+        }
+        const double aStartAngle = std::atan2(aDir1.Y(), aDir1.X());
+        const double anArcRadius = anOffset * 1.6;
+        std::vector<gp_Pnt2d> anArcPoints;
+        constexpr int aSegments = 32;
+        for (int i = 0; i <= aSegments; ++i)
+        {
+          const double anAngle =
+              aStartAngle + aSweep * static_cast<double>(i) / aSegments;
+          anArcPoints.push_back(add(anOrigin,
+                                    gp_Pnt2d(std::cos(anAngle), std::sin(anAngle)),
+                                    anArcRadius));
+        }
+        addPolyline(anArcPoints);
+        const double aMidAngle = aStartAngle + aSweep * 0.5;
+        const QString aText =
+            formatNumber(aConstraint.value * 180.0 / 3.14159265358979323846)
+            + QStringLiteral("°");
+        appendTextShape(
+            aDimensions, aDimensionBuilder, aText, mySketch->plane(),
+            add(anOrigin, gp_Pnt2d(std::cos(aMidAngle), std::sin(aMidAngle)),
+                anArcRadius + aScale * 0.9),
+            aTextHeight, true, hasDimensions);
+        continue;
+      }
+      default:
+        break;
+    }
+
+    QString aGlyph;
+    gp_Pnt2d anAnchor;
+    bool hasAnchor = false;
+    switch (aConstraint.type)
+    {
+      case occad::Sketch::ConstraintType::Coincident:
+      {
+        const auto* aPoint = mySketch->point(aConstraint.a);
+        if (aPoint)
+        {
+          const gp_Pnt2d aCenter = point2d(*aPoint);
+          std::vector<gp_Pnt2d> aCirclePoints;
+          constexpr int aSegments = 16;
+          for (int i = 0; i <= aSegments; ++i)
+          {
+            const double anAngle =
+                2.0 * 3.14159265358979323846 * i / aSegments;
+            aCirclePoints.push_back(
+                add(aCenter, gp_Pnt2d(std::cos(anAngle), std::sin(anAngle)),
+                    aScale * 0.55));
+          }
+          addGlyphPolyline(aCirclePoints);
+        }
+        continue;
+      }
+      case occad::Sketch::ConstraintType::Horizontal:
+        aGlyph = QStringLiteral("H");
+        hasAnchor = lineMidpoint(aConstraint.a, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::Vertical:
+        aGlyph = QStringLiteral("V");
+        hasAnchor = lineMidpoint(aConstraint.a, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::Parallel:
+        aGlyph = QStringLiteral("||");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::Perpendicular:
+        aGlyph = QStringLiteral("L");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::EqualLength:
+        aGlyph = QStringLiteral("=");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::EqualRadius:
+        aGlyph = QStringLiteral("=R");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::Fixed:
+        aGlyph = QStringLiteral("F");
+        if (const auto* aPoint = mySketch->point(aConstraint.a))
+        {
+          anAnchor = point2d(*aPoint);
+          hasAnchor = true;
+        }
+        break;
+      case occad::Sketch::ConstraintType::Symmetric:
+        aGlyph = QStringLiteral("S");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::PointOnLine:
+      case occad::Sketch::ConstraintType::PointOnCircle:
+      case occad::Sketch::ConstraintType::PointOnArc:
+      case occad::Sketch::ConstraintType::PointOnSpline:
+        aGlyph = QStringLiteral("P");
+        if (const auto* aPoint = mySketch->point(aConstraint.a))
+        {
+          anAnchor = point2d(*aPoint);
+          hasAnchor = true;
+        }
+        break;
+      case occad::Sketch::ConstraintType::TangentLineCircle:
+      case occad::Sketch::ConstraintType::TangentLineArc:
+      case occad::Sketch::ConstraintType::TangentLineSpline:
+      case occad::Sketch::ConstraintType::TangentLineSplineEnd:
+        aGlyph = QStringLiteral("T");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::TangentArcArc:
+        aGlyph = QStringLiteral("T");
+        hasAnchor = betweenAnchors(aConstraint.a, aConstraint.b, anAnchor);
+        break;
+      case occad::Sketch::ConstraintType::SplineG1:
+      case occad::Sketch::ConstraintType::SplineG2:
+      {
+        aGlyph = aConstraint.type == occad::Sketch::ConstraintType::SplineG1
+                     ? QStringLiteral("G1")
+                     : QStringLiteral("G2");
+        const auto* aFirst = mySketch->spline(aConstraint.a);
+        if (aFirst)
+        {
+          const int aCode = static_cast<int>(std::llround(aConstraint.value));
+          hasAnchor = splineEndPoint(*aFirst, aCode / 2, anAnchor);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+
+    if (!hasAnchor || aGlyph.isEmpty())
+    {
+      continue;
+    }
+    const int aSlot = nextSlot(anAnchor);
+    appendTextShape(aGlyphs, aGlyphBuilder, aGlyph, mySketch->plane(),
+                    add(anAnchor, gp_Pnt2d(0.0, 1.0),
+                        aScale * (1.2 + aSlot * 1.5)),
+                    aGlyphHeight, true, hasGlyphs);
+  }
+
+  const auto displayCompound = [&](const TopoDS_Compound& theCompound,
+                                   const Quantity_Color& theColor,
+                                   bool theHasShape)
+  {
+    if (!theHasShape)
+    {
+      return;
+    }
+    Handle(AIS_Shape) anAnnotations = new AIS_Shape(theCompound);
+    anAnnotations->SetColor(theColor);
+    anAnnotations->SetDisplayMode(AIS_WireFrame);
+    anAnnotations->SetZLayer(Graphic3d_ZLayerId_Topmost);
+    anAnnotations->Attributes()->SetLineAspect(
+        new Prs3d_LineAspect(theColor, Aspect_TOL_SOLID, 1.4));
+    myContext->Display(anAnnotations, AIS_WireFrame, -1, Standard_False);
+    mySketchAnnotations.push_back(anAnnotations);
+  };
+  displayCompound(aDimensions, aDimensionColor, hasDimensions);
+  displayCompound(aGlyphs, aConstraintColor, hasGlyphs);
 }
 
 void OcctView::rebuildSketchGrid(const gp_Ax3& thePlane)
