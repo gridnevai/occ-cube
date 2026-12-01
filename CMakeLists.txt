@@ -90,6 +90,8 @@ add_library(occcad_core STATIC
     src/core/TopoNaming.cpp
     src/core/TopoHistory.h
     src/core/TopoHistory.cpp
+    src/core/OcafHistory.h
+    src/core/OcafHistory.cpp
     src/core/Measure.h
     src/core/Measure.cpp
     src/core/features/BoxFeature.h
@@ -318,3 +320,10 @@ add_executable(occcad_topo_json_tests
 target_link_libraries(occcad_topo_json_tests PRIVATE occcad_core)
 
 add_test(NAME occcad_topo_json_tests COMMAND occcad_topo_json_tests)
+
+add_executable(occcad_ocaf_naming_tests
+    tests/test_ocaf_naming.cpp
+)
+target_link_libraries(occcad_ocaf_naming_tests PRIVATE occcad_core)
+
+add_test(NAME occcad_ocaf_naming_tests COMMAND occcad_ocaf_naming_tests)

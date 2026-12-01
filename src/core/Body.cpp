@@ -1,6 +1,7 @@
 #include "core/Body.h"
 #include "core/Log.h"
 #include "core/RebuildContext.h"
+#include "core/OcafHistory.h"
 #include "core/TopoHistory.h"
 
 #include <BRepCheck_Analyzer.hxx>
@@ -75,6 +76,8 @@ RebuildResult Body::rebuild(RebuildContext& theContext)
   myError.clear();
   myTopoNames.clear();
 
+  myOcafHistory.beginBody(myId);
+
   TopoDS_Shape aCurrent;
   TopoNameMap aNames;
   int anIndex = 0;
@@ -113,6 +116,16 @@ RebuildResult Body::rebuild(RebuildContext& theContext)
         {
           propagateUnchanged(aCurrent, aNext, aFeature->id(), aNames, aNextNames);
         }
+      }
+
+      if (aCurrent.IsNull())
+      {
+        myOcafHistory.recordBase(aFeature->id(), aNext, aNextNames);
+      }
+      else
+      {
+        myOcafHistory.recordFeature(aFeature->id(), aCurrent, aNext, aNames,
+                                    aNextNames);
       }
 
       aCurrent = std::move(aNext);
@@ -179,6 +192,16 @@ void Body::setColor(double theRed, double theGreen, double theBlue)
 void Body::clearColor()
 {
   myHasColor = false;
+}
+
+TopoDS_Shape Body::resolveTopoName(const TopoName& theName) const
+{
+  TopoDS_Shape aShape = myOcafHistory.resolve(theName);
+  if (!aShape.IsNull())
+  {
+    return aShape;
+  }
+  return myTopoNames.first(theName);
 }
 
 QJsonObject Body::toJson() const

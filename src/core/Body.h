@@ -2,6 +2,7 @@
 #define OCCAD_BODY_H
 
 #include "core/Feature.h"
+#include "core/OcafHistory.h"
 #include "core/RebuildResult.h"
 #include "core/TopoHistory.h"
 #include "core/Types.h"
@@ -45,6 +46,10 @@ public:
 
   //! Устойчивые имена подэлементов, вычисленные при последнем перестроении.
   const TopoNameMap& topoNames() const { return myTopoNames; }
+  //! OCAF/TNaming-история последнего перестроения.
+  const OcafHistory& ocafHistory() const { return myOcafHistory; }
+  //! Разрешить имя через OCAF, затем через карту имён.
+  TopoDS_Shape resolveTopoName(const TopoName& theName) const;
   //! Восстановить карту имён из JSON и геометрии (BREP-кэша).
   void restoreTopoNames(const QJsonArray& theJson, const TopoDS_Shape& theShape);
 
@@ -79,6 +84,7 @@ private:
   TopoDS_Shape myShape;
   TopoDS_Shape myCachedShape;
   TopoNameMap myTopoNames;
+  OcafHistory myOcafHistory;
   bool myHasColor = false;
   double myColorRed = 0.35;
   double myColorGreen = 0.58;

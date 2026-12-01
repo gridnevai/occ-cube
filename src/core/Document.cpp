@@ -135,12 +135,15 @@ bool Document::updateBoundSketchPlanes()
       continue;
     }
 
-    TopoDS_Shape aFace;
-    if (const auto* aShapes = aBody->topoNames().find(aSketch->faceName()))
+    TopoDS_Shape aFace = aBody->ocafHistory().resolve(aSketch->faceName());
+    if (aFace.IsNull())
     {
-      if (!aShapes->empty())
+      if (const auto* aShapes = aBody->topoNames().find(aSketch->faceName()))
       {
-        aFace = aShapes->front();
+        if (!aShapes->empty())
+        {
+          aFace = aShapes->front();
+        }
       }
     }
     if (aFace.IsNull() && !aSketch->faceFallback().empty())
