@@ -43,15 +43,26 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$(cygpath -m /ucrt64)" 2>&1 | tee configure.log
 
+      - name: Report configure errors
+        if: always() && steps.configure.outcome == 'failure'
+        run: |
+          if [ -f configure.log ]; then
+            grep -E "CMake Error|Could not find|not found|Configuring incomplete|No package" configure.log | head -30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit 1
+
       - name: Build
         id: build
+        if: steps.configure.outcome == 'success'
         continue-on-error: true
         run: |
           set -o pipefail
           cmake --build build --parallel 2>&1 | tee build.log
 
       - name: Report build errors
-        if: steps.build.outcome == 'failure'
+        if: always() && steps.build.outcome == 'failure'
         run: |
           if [ -f build.log ]; then
             grep -E "error:|fatal error|undefined reference|ninja: build stopped" build.log | head -40 | while IFS= read -r line; do
@@ -61,17 +72,8 @@ jobs:
           exit 1
 
       - name: Test
+        if: steps.configure.outcome == 'success' && steps.build.outcome == 'success'
         run: ctest --test-dir build --output-on-failure
-
-      - name: Report configure errors
-        if: steps.configure.outcome == 'failure'
-        run: |
-          if [ -f configure.log ]; then
-            grep -E "CMake Error|Could not find|not found|Configuring incomplete|No package" configure.log | head -30 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
-          exit 1
 
       - name: Upload configure log on failure
         if: always()
