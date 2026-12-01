@@ -38,13 +38,21 @@ jobs:
         run: >
           cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_PREFIX_PATH=/ucrt64
+          -DCMAKE_PREFIX_PATH="$(cygpath -m /ucrt64)"
 
       - name: Build
         run: cmake --build build --parallel
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Upload CMake configure log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cmake-configure-log
+          path: build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
 
       - name: Package portable ZIP
         env:
